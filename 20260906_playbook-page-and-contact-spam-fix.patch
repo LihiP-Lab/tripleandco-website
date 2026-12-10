@@ -1,0 +1,943 @@
+From 79411d774fa6d68fb59ed96baad7b3bc287c6758 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Sep 2026 08:52:24 +0000
+Subject: [PATCH] Add /playbook gated download page and contact-form spam
+ protection
+
+- /playbook landing page: hero, problem stats, three chapters, engagement
+  results, Lihi + agents, work-email gate (PlaybookForm)
+- /api/playbook: honeypot + timing + free-mail + dotted-address checks,
+  rate limits, HubSpot capture (source inbound-playbook), Resend delivery
+  email to the lead and notification to Lihi
+- Contact form: honeypot, timing check, dotted-address and link-stuffing
+  rejection, minimum message length, free-mail flag in the notification
+- Sitemap, llms.txt, llms-full route list, footer link
+- public/downloads placeholder for ai-marketing-team-playbook.pdf
+
+Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UcCijy7kD4cffdifAWAEam
+---
+ public/downloads/README.md      |   8 +
+ public/llms.txt                 |   1 +
+ scripts/generate-llms-full.mjs  |   1 +
+ src/app/api/contact/route.ts    | 121 ++++++++++----
+ src/app/api/playbook/route.ts   | 164 ++++++++++++++++++
+ src/app/playbook/page.tsx       | 284 ++++++++++++++++++++++++++++++++
+ src/app/sitemap.ts              |   2 +
+ src/components/ContactForm.tsx  |  26 ++-
+ src/components/Footer.tsx       |   1 +
+ src/components/PlaybookForm.tsx | 137 +++++++++++++++
+ 10 files changed, 712 insertions(+), 33 deletions(-)
+ create mode 100644 public/downloads/README.md
+ create mode 100644 src/app/api/playbook/route.ts
+ create mode 100644 src/app/playbook/page.tsx
+ create mode 100644 src/components/PlaybookForm.tsx
+
+diff --git a/public/downloads/README.md b/public/downloads/README.md
+new file mode 100644
+index 0000000..1fba579
+--- /dev/null
++++ b/public/downloads/README.md
+@@ -0,0 +1,8 @@
++# Downloads
++
++Gated files served by the site. Not linked from anywhere except the API routes
++that hand out the URL after a form submission.
++
++- `ai-marketing-team-playbook.pdf` : The AI Marketing Team Playbook (v8, 18 pages).
++  Drop the file here with exactly this name, or set `PLAYBOOK_PDF_URL` in Vercel
++  to point at a hosted copy. `/api/playbook` returns whichever is configured.
+diff --git a/public/llms.txt b/public/llms.txt
+index a8030d0..a8efad7 100644
+--- a/public/llms.txt
++++ b/public/llms.txt
+@@ -40,6 +40,7 @@ Founder of Triple & Co. and one of Israel's first native AI CMO/CROs. Previously
+ - [AI Visibility Audit](https://www.tripleandco.com/ai-visibility-audit): Free audit of how AI answer engines describe your brand
+ - [AI Visibility Checker](https://www.tripleandco.com/ai-visibility-checker): Free instant tool: enter a domain, get a 0 to 100 score on llms.txt, AI crawler access, structured data, and Bing indexability
+ - [AI Revenue Readiness Score](https://www.tripleandco.com/ai-revenue-readiness-score): Free 3-minute self-assessment: 20 areas across strategy, data, content, pipeline, AI architecture, brand supervision, and revenue accountability, scored 0 to 100 with three recommended actions
++- [The AI Marketing Team Playbook](https://www.tripleandco.com/playbook): Free 18-page playbook on running AI as a supervised marketing team, not a tool stack. Three chapters (CEO ownership, marketing team design, RevOps instrumentation) and a 30 and 90 day roadmap. Work email required
+ 
+ ## AI marketing agents
+ 
+diff --git a/scripts/generate-llms-full.mjs b/scripts/generate-llms-full.mjs
+index 2c1b402..efc4acd 100644
+--- a/scripts/generate-llms-full.mjs
++++ b/scripts/generate-llms-full.mjs
+@@ -59,6 +59,7 @@ const ROUTES = [
+   "/insights/what-is-cmo-as-a-service",
+   "/insights/native-ai-cmo-marketing-for-b2b-in-the-ai-era",
+   "/revenue-diagnostic",
++  "/playbook",
+   "/contact",
+ ];
+ 
+diff --git a/src/app/api/contact/route.ts b/src/app/api/contact/route.ts
+index db00e81..ce34e6a 100644
+--- a/src/app/api/contact/route.ts
++++ b/src/app/api/contact/route.ts
+@@ -5,30 +5,100 @@ const HUBSPOT_FORM_ID = "7bc36ac2-4cef-4498-b86a-76e68ba33187";
+ const HUBSPOT_ENDPOINT = `https://api-eu1.hsforms.com/submissions/v3/integration/submit/${HUBSPOT_PORTAL_ID}/${HUBSPOT_FORM_ID}`;
+ const NOTIFY_EMAIL = "lihi@tripleandco.com";
+ 
++// Free mailbox providers. Not blocked on the contact form (a founder writing
++// from a personal address is still a lead), but flagged in the notification.
++const FREE_MAIL = new Set([
++  "gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.il", "hotmail.com", "hotmail.co.il",
++  "outlook.com", "live.com", "msn.com", "icloud.com", "me.com", "mac.com", "aol.com",
++  "walla.co.il", "walla.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "yandex.com", "mail.ru",
++]);
++
++const hits = new Map<string, number[]>();
++function rateLimited(key: string, windowMs: number, max: number): boolean {
++  const now = Date.now();
++  const recent = (hits.get(key) ?? []).filter((t) => t > now - windowMs);
++  recent.push(now);
++  hits.set(key, recent);
++  if (hits.size > 5000) hits.clear();
++  return recent.length > max;
++}
++
++function esc(s: string): string {
++  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
++}
++
++// Link-stuffed or URL-only messages are the classic contact-form spam shape.
++function looksLikeSpam(message: string): boolean {
++  const links = (message.match(/https?:\/\/|www\./gi) ?? []).length;
++  if (links >= 3) return true;
++  const letters = message.replace(/[^a-z֐-׿]/gi, "").length;
++  return letters < 10; // no real words, just symbols, digits or a bare URL
++}
++
+ export async function POST(request: NextRequest) {
+-  const body = await request.json();
+-  const { firstName, lastName, email, company, message } = body as {
+-    firstName: string;
+-    lastName: string;
+-    email: string;
+-    company: string;
+-    message: string;
+-  };
++  let firstName = "";
++  let lastName = "";
++  let email = "";
++  let company = "";
++  let message = "";
++  let honeypot = "";
++  let startedAt = 0;
++  try {
++    const body = await request.json();
++    firstName = String(body.firstName ?? "").trim().slice(0, 80);
++    lastName = String(body.lastName ?? "").trim().slice(0, 80);
++    email = String(body.email ?? "").trim().toLowerCase().slice(0, 254);
++    company = String(body.company ?? "").trim().slice(0, 120);
++    message = String(body.message ?? "").trim().slice(0, 4000);
++    honeypot = String(body.fax ?? "");
++    startedAt = Number(body.startedAt ?? 0);
++  } catch {
++    return Response.json({ error: "Invalid request." }, { status: 400 });
++  }
+ 
+-  if (!email) {
+-    return Response.json({ error: "Email is required" }, { status: 400 });
++  // Bot filters. These fail quietly with a success shape so scripts learn nothing.
++  const tooFast = startedAt > 0 && Date.now() - startedAt < 2500;
++  if (honeypot || tooFast) {
++    console.log(JSON.stringify({ event: "contact_bot_dropped", reason: honeypot ? "honeypot" : "too_fast" }));
++    return Response.json({ success: true });
+   }
+ 
++  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
++    return Response.json({ error: "A valid email is required." }, { status: 400 });
++  }
++  // Gmail-style dotted spam addresses (q.az.e.b.o.k.u.ta.x@...)
++  const local = email.split("@")[0] ?? "";
++  const domain = email.split("@")[1] ?? "";
++  if ((local.match(/\./g) ?? []).length >= 4) {
++    return Response.json({ error: "A valid email is required." }, { status: 400 });
++  }
++  if (!firstName) {
++    return Response.json({ error: "First name is required." }, { status: 400 });
++  }
++  if (message.length < 20 || looksLikeSpam(message)) {
++    return Response.json(
++      { error: "Tell us a little more about what you are working on (a sentence or two is enough)." },
++      { status: 400 }
++    );
++  }
++
++  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
++  if (rateLimited(ip, 3_600_000, 5) || rateLimited(email, 86_400_000, 3)) {
++    return Response.json({ error: "Too many requests. Try again later." }, { status: 429 });
++  }
++
++  const freeMail = FREE_MAIL.has(domain);
++
+   const hubspotPayload = {
+     fields: [
+-      { objectTypeId: "0-1", name: "firstname", value: firstName || "" },
+-      { objectTypeId: "0-1", name: "lastname", value: lastName || "" },
++      { objectTypeId: "0-1", name: "firstname", value: firstName },
++      { objectTypeId: "0-1", name: "lastname", value: lastName },
+       { objectTypeId: "0-1", name: "email", value: email },
+-      { objectTypeId: "0-1", name: "company", value: company || "" },
+-      { objectTypeId: "0-1", name: "message", value: message || "" },
++      { objectTypeId: "0-1", name: "company", value: company },
++      { objectTypeId: "0-1", name: "message", value: message },
+     ],
+     context: {
+-      pageUri: request.headers.get("referer") || "https://tripleandco.com",
++      pageUri: request.headers.get("referer") || "https://www.tripleandco.com/contact",
+       pageName: "Triple&Co Contact Form",
+     },
+   };
+@@ -43,10 +113,7 @@ export async function POST(request: NextRequest) {
+     if (!hsResponse.ok) {
+       const errorText = await hsResponse.text();
+       console.error("HubSpot submission failed:", errorText);
+-      return Response.json(
+-        { error: "Failed to submit to CRM" },
+-        { status: 502 }
+-      );
++      return Response.json({ error: "Failed to submit to CRM" }, { status: 502 });
+     }
+ 
+     const resendKey = process.env.RESEND_API_KEY;
+@@ -60,14 +127,15 @@ export async function POST(request: NextRequest) {
+         body: JSON.stringify({
+           from: "Triple&Co Website <notifications@tripleandco.com>",
+           to: NOTIFY_EMAIL,
+-          subject: `New lead: ${firstName || ""} ${lastName || ""} from ${company || "N/A"}`,
++          reply_to: email,
++          subject: `New lead: ${firstName} ${lastName} from ${company || domain}${freeMail ? " (personal email)" : ""}`,
+           html: `
+             <h2>New Contact Form Submission</h2>
+-            <p><strong>Name:</strong> ${firstName || ""} ${lastName || ""}</p>
+-            <p><strong>Email:</strong> ${email}</p>
+-            <p><strong>Company:</strong> ${company || "N/A"}</p>
++            <p><strong>Name:</strong> ${esc(firstName)} ${esc(lastName)}</p>
++            <p><strong>Email:</strong> ${esc(email)}${freeMail ? " <em>(free mailbox provider)</em>" : ""}</p>
++            <p><strong>Company:</strong> ${esc(company) || "N/A"}</p>
+             <p><strong>Message:</strong></p>
+-            <p>${message || "No message provided"}</p>
++            <p>${esc(message).replace(/\n/g, "<br>")}</p>
+             <hr />
+             <p style="color: #666; font-size: 12px;">
+               Submitted via tripleandco.com contact form.
+@@ -83,9 +151,6 @@ export async function POST(request: NextRequest) {
+     return Response.json({ success: true });
+   } catch (err) {
+     console.error("Contact form error:", err);
+-    return Response.json(
+-      { error: "Internal server error" },
+-      { status: 500 }
+-    );
++    return Response.json({ error: "Internal server error" }, { status: 500 });
+   }
+ }
+diff --git a/src/app/api/playbook/route.ts b/src/app/api/playbook/route.ts
+new file mode 100644
+index 0000000..302d0df
+--- /dev/null
++++ b/src/app/api/playbook/route.ts
+@@ -0,0 +1,164 @@
++import { NextRequest } from "next/server";
++
++export const runtime = "nodejs";
++export const maxDuration = 15;
++
++const HUBSPOT_PORTAL_ID = "148346424";
++const HUBSPOT_FORM_ID = "7bc36ac2-4cef-4498-b86a-76e68ba33187";
++const HUBSPOT_ENDPOINT = `https://api-eu1.hsforms.com/submissions/v3/integration/submit/${HUBSPOT_PORTAL_ID}/${HUBSPOT_FORM_ID}`;
++const NOTIFY_EMAIL = "lihi@tripleandco.com";
++const SITE = "https://www.tripleandco.com";
++
++// Where the PDF lives. Default is a file in /public/downloads; override with an
++// env var if the file is hosted elsewhere (HubSpot Files, Vercel Blob, S3).
++const PLAYBOOK_URL =
++  process.env.PLAYBOOK_PDF_URL || `${SITE}/downloads/ai-marketing-team-playbook.pdf`;
++
++// Free mailbox providers. The playbook is a B2B lead magnet; a work email is
++// the price of admission, and it is what makes the follow-up worth doing.
++const FREE_MAIL = new Set([
++  "gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.il", "hotmail.com", "hotmail.co.il",
++  "outlook.com", "live.com", "msn.com", "icloud.com", "me.com", "mac.com", "aol.com",
++  "walla.co.il", "walla.com", "012.net.il", "013.net", "bezeqint.net", "netvision.net.il",
++  "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.de", "yandex.com", "mail.ru",
++  "zoho.com", "fastmail.com", "hey.com", "tutanota.com", "duck.com",
++]);
++
++const hits = new Map<string, number[]>();
++function rateLimited(key: string, windowMs: number, max: number): boolean {
++  const now = Date.now();
++  const recent = (hits.get(key) ?? []).filter((t) => t > now - windowMs);
++  recent.push(now);
++  hits.set(key, recent);
++  if (hits.size > 5000) hits.clear();
++  return recent.length > max;
++}
++
++function esc(s: string): string {
++  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
++}
++
++export async function POST(request: NextRequest) {
++  let firstName = "";
++  let email = "";
++  let company = "";
++  let honeypot = "";
++  let startedAt = 0;
++  try {
++    const body = await request.json();
++    firstName = String(body.firstName ?? "").trim().slice(0, 80);
++    email = String(body.email ?? "").trim().toLowerCase().slice(0, 254);
++    company = String(body.company ?? "").trim().slice(0, 120);
++    honeypot = String(body.fax ?? "");
++    startedAt = Number(body.startedAt ?? 0);
++  } catch {
++    return Response.json({ error: "Invalid request." }, { status: 400 });
++  }
++
++  // Bot filters. All three fail quietly with a success shape so scripts learn nothing.
++  const tooFast = startedAt > 0 && Date.now() - startedAt < 2500;
++  if (honeypot || tooFast) {
++    return Response.json({ success: true, url: null });
++  }
++
++  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
++    return Response.json({ error: "A valid email is required." }, { status: 400 });
++  }
++  const domain = email.split("@")[1] ?? "";
++  if (FREE_MAIL.has(domain)) {
++    return Response.json(
++      { error: "Please use your work email. The playbook is written for operating teams, and that is where the follow-up goes." },
++      { status: 400 }
++    );
++  }
++  // Gmail-style dotted spam addresses on any domain (q.az.e.b.o.k.u.ta.x@...)
++  const local = email.split("@")[0] ?? "";
++  if ((local.match(/\./g) ?? []).length >= 4) {
++    return Response.json({ error: "A valid email is required." }, { status: 400 });
++  }
++  if (!firstName) {
++    return Response.json({ error: "First name is required." }, { status: 400 });
++  }
++
++  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
++  if (rateLimited(ip, 3_600_000, 5) || rateLimited(email, 86_400_000, 3)) {
++    return Response.json({ error: "Too many requests. Try again later." }, { status: 429 });
++  }
++
++  // Capture the lead first, so a failed email never loses the contact.
++  const hubspotPayload = {
++    fields: [
++      { objectTypeId: "0-1", name: "firstname", value: firstName },
++      { objectTypeId: "0-1", name: "email", value: email },
++      { objectTypeId: "0-1", name: "company", value: company || domain },
++      {
++        objectTypeId: "0-1",
++        name: "message",
++        value: [
++          "AI Marketing Team Playbook downloaded (tripleandco.com/playbook)",
++          `Company: ${company || domain}`,
++          `Source: inbound-playbook`,
++        ].join("\n"),
++      },
++    ],
++    context: {
++      pageUri: `${SITE}/playbook`,
++      pageName: "The AI Marketing Team Playbook",
++    },
++  };
++  try {
++    const hs = await fetch(HUBSPOT_ENDPOINT, {
++      method: "POST",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify(hubspotPayload),
++    });
++    if (!hs.ok) console.error("playbook: HubSpot failed", await hs.text());
++  } catch (err) {
++    console.error("playbook: HubSpot error", err);
++  }
++
++  console.log(
++    JSON.stringify({ event: "playbook_downloaded", domain, ts: new Date().toISOString() })
++  );
++
++  const resendKey = process.env.RESEND_API_KEY;
++  if (resendKey) {
++    const first = esc(firstName);
++    await fetch("https://api.resend.com/emails", {
++      method: "POST",
++      headers: { "Content-Type": "application/json", Authorization: `Bearer ${resendKey}` },
++      body: JSON.stringify({
++        from: "Lihi Pinto, Triple&Co <notifications@tripleandco.com>",
++        reply_to: NOTIFY_EMAIL,
++        to: email,
++        subject: "Your copy of The AI Marketing Team Playbook",
++        html: `
++          <div style="font-family:Inter,-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#4A4051;font-size:16px;line-height:1.6;max-width:600px">
++            <p>Hi ${first},</p>
++            <p>Here is your copy of <strong>The AI Marketing Team Playbook</strong>: how one human trains and supervises eight specialist AI agents, which numbers actually count, and the 30 and 90 day plan we run on every Triple &amp; Co. engagement.</p>
++            <p style="margin:28px 0"><a href="${PLAYBOOK_URL}" style="background:#CD2A51;color:#fff;text-decoration:none;font-weight:600;padding:14px 22px;border-radius:10px;display:inline-block">Download the Playbook &rarr;</a></p>
++            <p>The part I would read first is the CEO section: everyone is excited about AI, nobody owns it. A champion is excited. An owner answers for the number.</p>
++            <p>If you want to talk through how this looks at ${esc(company || "your company")}, reply to this email or book 30 minutes: <a href="https://calendly.com/lihi-tripleandco/30min">calendly.com/lihi-tripleandco/30min</a>. You leave with a written plan either way.</p>
++            <p>Lihi<br><span style="color:#6B5E76">Lihi Pinto &middot; Founder, Triple &amp; Co. &middot; <a href="${SITE}" style="color:#9C1F3D">tripleandco.com</a></span></p>
++          </div>`,
++      }),
++    }).catch((err) => console.error("playbook: send failed", err));
++
++    await fetch("https://api.resend.com/emails", {
++      method: "POST",
++      headers: { "Content-Type": "application/json", Authorization: `Bearer ${resendKey}` },
++      body: JSON.stringify({
++        from: "Triple&Co Website <notifications@tripleandco.com>",
++        to: NOTIFY_EMAIL,
++        subject: `Playbook download: ${email}${company ? ` (${company})` : ""}`,
++        html: `<p><strong>${esc(firstName)}</strong> &lt;${esc(email)}&gt; downloaded the AI Marketing Team Playbook from /playbook.</p>
++          <p>Company: ${esc(company || domain)}</p>
++          <p>The contact is in HubSpot with source inbound-playbook. DM within 24h per the playbook cadence.</p>`,
++      }),
++    }).catch((err) => console.error("playbook: notify failed", err));
++  } else {
++    console.error("playbook: RESEND_API_KEY is not configured; lead captured, no email sent");
++  }
++
++  return Response.json({ success: true, url: PLAYBOOK_URL });
++}
+diff --git a/src/app/playbook/page.tsx b/src/app/playbook/page.tsx
+new file mode 100644
+index 0000000..e2709b1
+--- /dev/null
++++ b/src/app/playbook/page.tsx
+@@ -0,0 +1,284 @@
++import type { Metadata } from "next";
++import Image from "next/image";
++import { PlaybookForm } from "@/components/PlaybookForm";
++import { ScrollReveal } from "@/components/ScrollReveal";
++
++export const metadata: Metadata = {
++  title: "The AI Marketing Team Playbook",
++  description:
++    "Free 18-page playbook: how one human trains and supervises eight specialist AI marketing agents, the numbers that count, and the 30 and 90 day plan. For CEOs, marketing leaders, and RevOps.",
++  alternates: { canonical: "/playbook" },
++  openGraph: {
++    title: "The AI Marketing Team Playbook | Triple & Co.",
++    description:
++      "Everyone is excited about AI. Nobody owns it. The playbook for running AI as a supervised marketing team, not a tool stack. Free, 18 pages.",
++    url: "https://www.tripleandco.com/playbook",
++    siteName: "Triple & Co.",
++    type: "website",
++  },
++};
++
++const chapters = [
++  {
++    audience: "For the CEO",
++    title: "Everyone is excited about AI. Nobody owns it.",
++    body:
++      "Why 95% of AI pilots never reach the P&L, and why the failure is ownership and operating model, not model quality. A champion is excited. An owner answers for the number. How to name the owner, set the number, and give the board a credible answer.",
++  },
++  {
++    audience: "For the marketing leader",
++    title: "One human, eight agents, zero unsupervised output",
++    body:
++      "The team design: which roles become agents first, how a brief becomes a run becomes a deliverable, the weekly cadence, and the review gate every output passes before it ships. What to keep human on day one.",
++  },
++  {
++    audience: "For the RevOps operator",
++    title: "The numbers that actually count",
++    body:
++      "Reply rate, cold-to-discovery time, cost per meeting, rework rate. How to instrument each one in HubSpot before the first agent goes live, so the 30 day review is a number, not an opinion.",
++  },
++];
++
++const stats = [
++  { n: "95%", d: "of enterprise AI pilots show no measurable P&L impact (MIT, 2025)" },
++  { n: "40%+", d: "of agentic AI projects will be canceled by end of 2027 (Gartner, 2025)" },
++  { n: "6%", d: "of organizations using AI qualify as high performers (McKinsey, 2025)" },
++];
++
++const results = [
++  { n: "2.1% to 7.8%", d: "reply rate on outbound after the first agent went live" },
++  { n: "11 to 4 days", d: "cold to discovery call" },
++  { n: "-38%", d: "cost per meeting" },
++  { n: "-70%", d: "rework on content and campaigns" },
++];
++
++const agents = [
++  { name: "Camille", role: "Content", image: "/images/agents/camille.png" },
++  { name: "Rex", role: "Growth", image: "/images/agents/rex.png" },
++  { name: "Zara", role: "Social", image: "/images/agents/zara.png" },
++  { name: "Nova", role: "Research", image: "/images/agents/nova.png" },
++  { name: "Atlas", role: "Analytics", image: "/images/agents/atlas.png" },
++  { name: "Sage", role: "PR & Comms", image: "/images/agents/sage.png" },
++  { name: "Vega", role: "Creative", image: "/images/agents/vega.png" },
++  { name: "Lumen", role: "Video", image: "/images/agents/lumen.png" },
++];
++
++const playbookSchema = {
++  "@context": "https://schema.org",
++  "@type": "DigitalDocument",
++  name: "The AI Marketing Team Playbook",
++  description:
++    "An 18-page playbook on running AI as a supervised marketing team: ownership for the CEO, team design for the marketing leader, and instrumentation for RevOps. First agent live by day 30, full engine by day 90.",
++  url: "https://www.tripleandco.com/playbook",
++  inLanguage: "en",
++  isAccessibleForFree: true,
++  author: { "@id": "https://www.tripleandco.com/#lihi-pinto" },
++  publisher: { "@id": "https://www.tripleandco.com/#organization" },
++  datePublished: "2026-08-29",
++  audience: { "@type": "Audience", audienceType: "B2B technology CEOs, marketing leaders, and RevOps operators" },
++};
++
++const breadcrumbSchema = {
++  "@context": "https://schema.org",
++  "@type": "BreadcrumbList",
++  itemListElement: [
++    { "@type": "ListItem", position: 1, name: "Home", item: "https://www.tripleandco.com" },
++    { "@type": "ListItem", position: 2, name: "The AI Marketing Team Playbook", item: "https://www.tripleandco.com/playbook" },
++  ],
++};
++
++export default function PlaybookPage() {
++  return (
++    <>
++      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(playbookSchema) }} />
++      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
++
++      {/* Hero + form */}
++      <section className="pt-20 pb-16 lg:pt-28 lg:pb-24 bg-purple-9 relative overflow-hidden">
++        <div className="absolute inset-0 bg-gradient-to-br from-purple-9 via-purple-85 to-purple-8 opacity-80" />
++        <div className="mx-auto max-w-[1200px] px-8 relative z-10">
++          <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-12 items-center">
++            <div>
++              <div className="inline-flex items-center gap-2 rounded-full bg-brand/10 border border-brand/20 px-4 py-1.5 mb-6">
++                <span className="text-brand text-xs font-bold tracking-widest uppercase">
++                  Free playbook &middot; 18 pages &middot; PDF
++                </span>
++              </div>
++              <h1 className="text-4xl sm:text-5xl lg:text-[56px] font-black tracking-tight leading-[1.05] text-white mb-6">
++                The AI Marketing <span className="text-brand">Team</span> Playbook
++              </h1>
++              <p className="text-lg text-purple-3 leading-relaxed mb-4">
++                Everyone is excited about AI. Nobody owns it. This is the operating manual for running AI as a supervised marketing team, not a tool stack: who owns it, how the team is built, and which numbers prove it is working.
++              </p>
++              <p className="text-purple-4 leading-relaxed mb-8">
++                First agent live by day 30. Full engine by day 90. Written from the engagements Triple &amp; Co. runs today.
++              </p>
++              <ul className="space-y-3 text-purple-3">
++                {[
++                  "The CEO chapter: from champion to owner, with a number the board can hold",
++                  "The team design: one human, eight specialist agents, a review gate on every output",
++                  "The RevOps instrumentation: four metrics wired into HubSpot before day one",
++                  "The 30 and 90 day roadmap, with what to keep human",
++                ].map((item) => (
++                  <li key={item} className="flex items-start gap-3">
++                    <svg className="h-5 w-5 mt-0.5 flex-shrink-0 text-brand" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
++                      <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
++                    </svg>
++                    <span>{item}</span>
++                  </li>
++                ))}
++              </ul>
++            </div>
++            <div className="lg:justify-self-end w-full max-w-[460px]">
++              <PlaybookForm />
++            </div>
++          </div>
++        </div>
++      </section>
++
++      {/* Why now */}
++      <section className="py-16 lg:py-20 bg-purple-05">
++        <div className="mx-auto max-w-[1200px] px-8">
++          <ScrollReveal>
++            <div className="max-w-[720px] mb-10">
++              <div className="eyebrow mb-3">The problem</div>
++              <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-purple-9 mb-4">
++                The pilots do not fail on model quality
++              </h2>
++              <p className="text-lg text-purple-7 leading-relaxed">
++                They fail on ownership and operating model. A champion runs a pilot. An owner answers for the number. Most companies have the first and not the second, and the numbers below are what that looks like at scale.
++              </p>
++            </div>
++          </ScrollReveal>
++          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
++            {stats.map((s, i) => (
++              <ScrollReveal key={s.n} delay={i * 0.08}>
++                <div className="rounded-2xl bg-white border border-purple-15 p-7 h-full">
++                  <div className="text-4xl font-black gradient-text mb-2">{s.n}</div>
++                  <p className="text-purple-7 leading-relaxed">{s.d}</p>
++                </div>
++              </ScrollReveal>
++            ))}
++          </div>
++        </div>
++      </section>
++
++      {/* What's inside */}
++      <section className="py-16 lg:py-20 bg-white">
++        <div className="mx-auto max-w-[1200px] px-8">
++          <ScrollReveal>
++            <div className="max-w-[720px] mb-10">
++              <div className="eyebrow mb-3">What is inside</div>
++              <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-purple-9 mb-4">
++                Three chapters, three readers, one operating model
++              </h2>
++              <p className="text-lg text-purple-7 leading-relaxed">
++                Each chapter is written for the person who has to act on it. Read your own, then hand the other two to the people who own them.
++              </p>
++            </div>
++          </ScrollReveal>
++          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
++            {chapters.map((c, i) => (
++              <ScrollReveal key={c.audience} delay={i * 0.08}>
++                <div className="rounded-2xl bg-purple-05 border border-purple-15 p-8 h-full flex flex-col">
++                  <div className="text-xs font-bold tracking-widest uppercase text-brand-dark mb-3">{c.audience}</div>
++                  <h3 className="text-xl font-extrabold text-purple-9 mb-3 leading-snug">{c.title}</h3>
++                  <p className="text-purple-7 leading-relaxed">{c.body}</p>
++                </div>
++              </ScrollReveal>
++            ))}
++          </div>
++        </div>
++      </section>
++
++      {/* Results */}
++      <section className="py-16 lg:py-20 bg-purple-9 relative overflow-hidden">
++        <div className="absolute inset-0 bg-gradient-to-br from-purple-9 via-purple-85 to-purple-8 opacity-80" />
++        <div className="mx-auto max-w-[1200px] px-8 relative z-10">
++          <ScrollReveal>
++            <div className="max-w-[720px] mb-10">
++              <div className="eyebrow mb-3">What it looks like when it works</div>
++              <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white mb-4">
++                Numbers from Triple &amp; Co. engagements
++              </h2>
++              <p className="text-lg text-purple-3 leading-relaxed">
++                The same four metrics the RevOps chapter tells you to instrument. Measured across the first 90 days of a supervised agent team.
++              </p>
++            </div>
++          </ScrollReveal>
++          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
++            {results.map((r, i) => (
++              <ScrollReveal key={r.d} delay={i * 0.08}>
++                <div className="rounded-2xl bg-white/5 border border-white/10 p-6 h-full">
++                  <div className="text-2xl sm:text-3xl font-black text-brand mb-2 whitespace-nowrap">{r.n}</div>
++                  <p className="text-purple-3 text-sm leading-relaxed">{r.d}</p>
++                </div>
++              </ScrollReveal>
++            ))}
++          </div>
++        </div>
++      </section>
++
++      {/* Lihi + agents */}
++      <section className="py-16 lg:py-20 bg-white">
++        <div className="mx-auto max-w-[1200px] px-8">
++          <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-12 items-center">
++            <ScrollReveal direction="left">
++              <div className="w-[260px] h-[320px] mx-auto rounded-2xl overflow-hidden border border-purple-15 shadow-[var(--shadow-base)]">
++                <Image src="/images/lihi.png" alt="Lihi Pinto, Founder of Triple & Co." width={260} height={320} className="w-full h-full object-cover object-top" />
++              </div>
++            </ScrollReveal>
++            <ScrollReveal>
++              <div className="eyebrow mb-3">Who wrote it</div>
++              <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-purple-9 mb-4">
++                Written by the operator, run with the team
++              </h2>
++              <p className="text-lg text-purple-7 leading-relaxed mb-4">
++                Lihi Pinto is the founder of Triple &amp; Co. and one of Israel&apos;s first native AI CMO/CROs. Previously co-founder and CMO at Syte.ai, 15+ years in B2B technology, $70M+ raised at companies where she led marketing. This playbook is the operating model she runs on every engagement, with these eight.
++              </p>
++              <div className="flex flex-wrap gap-3 mt-6">
++                {agents.map((a) => (
++                  <div key={a.name} className="flex items-center gap-2 rounded-full bg-purple-05 border border-purple-15 pl-1 pr-4 py-1">
++                    <Image src={a.image} alt={`${a.name}, ${a.role} agent`} width={36} height={36} className="h-9 w-9 rounded-full object-cover object-top" />
++                    <span className="text-sm font-semibold text-purple-9">{a.name}</span>
++                    <span className="text-xs text-purple-5">{a.role}</span>
++                  </div>
++                ))}
++              </div>
++            </ScrollReveal>
++          </div>
++        </div>
++      </section>
++
++      {/* Bottom CTA */}
++      <section className="py-16 lg:py-20 bg-purple-05">
++        <div className="mx-auto max-w-[760px] px-8 text-center">
++          <ScrollReveal>
++            <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-purple-9 mb-4">
++              Get the Playbook
++            </h2>
++            <p className="text-lg text-purple-7 leading-relaxed mb-8">
++              Read the CEO chapter first. It is the shortest, and it is the one that decides whether the other two matter.
++            </p>
++            <a
++              href="#playbook-form"
++              className="inline-flex items-center gap-2 rounded-[10px] bg-brand px-8 py-4 text-[15px] font-semibold text-white transition-all hover:bg-brand-dark hover:-translate-y-0.5 hover:shadow-[var(--shadow-hover)]"
++            >
++              Send me the Playbook
++              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
++                <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 10.5L12 3m0 0l7.5 7.5M12 3v18" />
++              </svg>
++            </a>
++            <p className="mt-6 text-sm text-purple-6">
++              Prefer to talk it through?{" "}
++              <a href="/revenue-diagnostic" className="font-semibold text-brand-dark hover:underline">
++                Book a free 30 minute Revenue Diagnostic
++              </a>
++              .
++            </p>
++          </ScrollReveal>
++        </div>
++      </section>
++    </>
++  );
++}
+diff --git a/src/app/sitemap.ts b/src/app/sitemap.ts
+index ab67d3e..5bb3f9b 100644
+--- a/src/app/sitemap.ts
++++ b/src/app/sitemap.ts
+@@ -51,6 +51,7 @@ const LAST_MODIFIED: Record<string, string> = {
+   "/insights/what-is-cmo-as-a-service": "2026-07-23",
+   "/insights/native-ai-cmo-marketing-for-b2b-in-the-ai-era": "2026-07-23",
+   "/revenue-diagnostic": "2026-07-23",
++  "/playbook": "2026-09-06",
+   "/contact": "2026-08-06",
+   "/privacy": "2026-06-14",
+   "/terms": "2026-06-14",
+@@ -104,6 +105,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
+     "/insights/what-is-cmo-as-a-service",
+     "/insights/native-ai-cmo-marketing-for-b2b-in-the-ai-era",
+     "/revenue-diagnostic",
++    "/playbook",
+     "/contact",
+     "/privacy",
+     "/terms",
+diff --git a/src/components/ContactForm.tsx b/src/components/ContactForm.tsx
+index 0cc22ca..16fccd9 100644
+--- a/src/components/ContactForm.tsx
++++ b/src/components/ContactForm.tsx
+@@ -1,11 +1,16 @@
+ "use client";
+ 
+-import { useState } from "react";
++import { useEffect, useRef, useState } from "react";
+ 
+ export function ContactForm() {
+   const [submitted, setSubmitted] = useState(false);
+   const [submitting, setSubmitting] = useState(false);
+   const [error, setError] = useState<string | null>(null);
++  // Timestamp of first render. Bots submit in milliseconds; people take longer.
++  const startedAt = useRef<number>(0);
++  useEffect(() => {
++    startedAt.current = Date.now();
++  }, []);
+ 
+   if (submitted) {
+     return (
+@@ -55,23 +60,29 @@ export function ContactForm() {
+               email: formData.get("email"),
+               company: formData.get("company") || "",
+               message: formData.get("message") || "",
++              fax: formData.get("fax") || "",
++              startedAt: startedAt.current,
+             }),
+           });
+ 
+           if (!res.ok) {
+-            throw new Error("Submission failed");
++            const data = (await res.json().catch(() => ({}))) as { error?: string };
++            throw new Error(data.error || "Submission failed");
+           }
+ 
+           setSubmitted(true);
+-        } catch {
++        } catch (err) {
++          const msg = err instanceof Error ? err.message : "";
+           setError(
+-            "Something went wrong. Please try again or email lihi@tripleandco.com directly."
++            msg && msg !== "Submission failed"
++              ? msg
++              : "Something went wrong. Please try again or email lihi@tripleandco.com directly."
+           );
+         } finally {
+           setSubmitting(false);
+         }
+       }}
+-      className="rounded-2xl bg-white shadow-[var(--shadow-base)] border border-purple-15 p-8"
++      className="relative rounded-2xl bg-white shadow-[var(--shadow-base)] border border-purple-15 p-8"
+     >
+       <h3 className="text-xl font-extrabold text-purple-9 mb-6">
+         Let&apos;s get started
+@@ -157,6 +168,11 @@ export function ContactForm() {
+             placeholder="Tell me about your growth goals..."
+           />
+         </div>
++        {/* Honeypot. Hidden from people, filled by bots. */}
++        <div className="absolute -left-[9999px] top-0 h-px w-px overflow-hidden" aria-hidden="true">
++          <label htmlFor="contact-fax">Fax</label>
++          <input type="text" id="contact-fax" name="fax" tabIndex={-1} autoComplete="off" />
++        </div>
+         {error && (
+           <p className="text-sm text-red-600">{error}</p>
+         )}
+diff --git a/src/components/Footer.tsx b/src/components/Footer.tsx
+index f8099b9..0f4e1fb 100644
+--- a/src/components/Footer.tsx
++++ b/src/components/Footer.tsx
+@@ -29,6 +29,7 @@ const resources = [
+   { href: "/ai-visibility-audit", label: "Free AI Visibility Audit" },
+   { href: "/ai-visibility-checker", label: "AI Visibility Checker" },
+   { href: "/ai-revenue-readiness-score", label: "AI Revenue Readiness Score" },
++  { href: "/playbook", label: "AI Marketing Team Playbook" },
+   { href: "/head-of-growth", label: "Head of Growth" },
+   { href: "/fractional-cmo-b2b", label: "Fractional CMO" },
+   {
+diff --git a/src/components/PlaybookForm.tsx b/src/components/PlaybookForm.tsx
+new file mode 100644
+index 0000000..4637fdf
+--- /dev/null
++++ b/src/components/PlaybookForm.tsx
+@@ -0,0 +1,137 @@
++"use client";
++
++import { useEffect, useRef, useState } from "react";
++
++const inputClass =
++  "w-full rounded-[10px] border border-purple-15 bg-purple-05 px-4 py-2.5 text-sm text-purple-9 focus:outline-none focus:border-brand transition-colors placeholder:text-purple-4";
++
++export function PlaybookForm() {
++  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
++  const [submitting, setSubmitting] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  // Timestamp of first render. Bots submit in milliseconds; people take longer.
++  const startedAt = useRef<number>(0);
++  useEffect(() => {
++    startedAt.current = Date.now();
++  }, []);
++
++  if (downloadUrl) {
++    return (
++      <div
++        id="playbook-form"
++        className="rounded-2xl bg-white shadow-[var(--shadow-base)] border border-purple-15 p-10 text-center"
++      >
++        <div className="h-16 w-16 rounded-full bg-pink-05 flex items-center justify-center mx-auto mb-6">
++          <svg className="h-8 w-8 text-brand" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
++            <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
++          </svg>
++        </div>
++        <h3 className="text-xl font-extrabold text-purple-9 mb-2">Your copy is ready</h3>
++        <p className="text-purple-7 mb-6">
++          We also sent the link to your inbox, so you can find it again later.
++        </p>
++        <a
++          href={downloadUrl}
++          target="_blank"
++          rel="noopener"
++          className="inline-flex items-center justify-center gap-2 rounded-[10px] bg-brand px-8 py-3.5 text-[15px] font-semibold text-white transition-all hover:bg-brand-dark hover:-translate-y-0.5 hover:shadow-[var(--shadow-hover)]"
++        >
++          Download the Playbook (PDF)
++          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
++            <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v13.5m0 0l-4.5-4.5M12 16.5l4.5-4.5M4.5 21h15" />
++          </svg>
++        </a>
++        <p className="mt-6 text-sm text-purple-6">
++          Want to talk through how this looks at your company?{" "}
++          <a href="/revenue-diagnostic" className="font-semibold text-brand-dark hover:underline">
++            Book a free 30 minute Revenue Diagnostic
++          </a>
++          .
++        </p>
++      </div>
++    );
++  }
++
++  return (
++    <form
++      id="playbook-form"
++      onSubmit={async (e) => {
++        e.preventDefault();
++        setSubmitting(true);
++        setError(null);
++        const formData = new FormData(e.currentTarget);
++        try {
++          const res = await fetch("/api/playbook", {
++            method: "POST",
++            headers: { "Content-Type": "application/json" },
++            body: JSON.stringify({
++              firstName: formData.get("firstName") || "",
++              email: formData.get("email") || "",
++              company: formData.get("company") || "",
++              fax: formData.get("fax") || "",
++              startedAt: startedAt.current,
++            }),
++          });
++          const data = (await res.json().catch(() => ({}))) as {
++            success?: boolean;
++            url?: string | null;
++            error?: string;
++          };
++          if (!res.ok) {
++            setError(data.error || "Something went wrong. Please try again.");
++            return;
++          }
++          // A quiet success without a URL is the bot path. Show the same success
++          // screen so nothing leaks, but with the fallback link.
++          setDownloadUrl(data.url || "/revenue-diagnostic");
++        } catch {
++          setError("Something went wrong. Please try again or email lihi@tripleandco.com.");
++        } finally {
++          setSubmitting(false);
++        }
++      }}
++      className="relative rounded-2xl bg-white shadow-[var(--shadow-base)] border border-purple-15 p-8"
++    >
++      <h3 className="text-xl font-extrabold text-purple-9 mb-1">Get the Playbook</h3>
++      <p className="text-sm text-purple-6 mb-6">
++        18 pages, free. Work email only: that is where the follow-up goes.
++      </p>
++      <div className="space-y-4">
++        <div>
++          <label htmlFor="pb-firstName" className="block text-sm font-semibold text-purple-9 mb-1.5">
++            First name
++          </label>
++          <input type="text" id="pb-firstName" name="firstName" required autoComplete="given-name" className={inputClass} placeholder="First name" />
++        </div>
++        <div>
++          <label htmlFor="pb-email" className="block text-sm font-semibold text-purple-9 mb-1.5">
++            Work email
++          </label>
++          <input type="email" id="pb-email" name="email" required autoComplete="email" className={inputClass} placeholder="you@company.com" />
++        </div>
++        <div>
++          <label htmlFor="pb-company" className="block text-sm font-semibold text-purple-9 mb-1.5">
++            Company
++          </label>
++          <input type="text" id="pb-company" name="company" autoComplete="organization" className={inputClass} placeholder="Your company name" />
++        </div>
++        {/* Honeypot. Hidden from people, filled by bots. */}
++        <div className="absolute -left-[9999px] top-0 h-px w-px overflow-hidden" aria-hidden="true">
++          <label htmlFor="pb-fax">Fax</label>
++          <input type="text" id="pb-fax" name="fax" tabIndex={-1} autoComplete="off" />
++        </div>
++        {error && <p className="text-sm text-red-600">{error}</p>}
++        <button
++          type="submit"
++          disabled={submitting}
++          className="w-full rounded-[10px] bg-brand px-6 py-3.5 text-[15px] font-semibold text-white transition-all hover:bg-brand-dark hover:-translate-y-0.5 hover:shadow-[var(--shadow-hover)] disabled:opacity-60 disabled:cursor-not-allowed"
++        >
++          {submitting ? "One moment..." : "Send me the Playbook"}
++        </button>
++        <p className="text-xs text-purple-5 text-center">
++          No spam. One email with the link, and Lihi may follow up personally.
++        </p>
++      </div>
++    </form>
++  );
++}
+-- 
+2.43.0
+

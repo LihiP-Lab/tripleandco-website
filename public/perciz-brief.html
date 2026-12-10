@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Perciz scope brief | Triple &amp; Co.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#000018;--panel:#070B2C;--panel2:#0D1440;--line:#1D2658;--text:#F2F6FA;--muted:#9AA8C4;--teal:#00B7CB;--teal2:#31D4E2;--amber:#FFB23E;--red:#FF7A6B;
+  --display:"Montserrat",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--display);font-size:16px;line-height:1.5;display:flex;flex-direction:column;
+  background-image:radial-gradient(900px 480px at 88% -5%,rgba(0,183,203,.16),transparent 70%);background-repeat:no-repeat}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--teal2);outline-offset:3px}
+h1{font-size:clamp(28px,4.2vw,46px);font-weight:600;line-height:1.14;margin:0;text-wrap:balance}h1 em{font-style:normal;color:var(--teal)}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--teal)}
+header{display:flex;align-items:center;gap:16px;padding:16px 28px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header img.p{height:32px}header img.t{height:23px}header .wm{font-weight:700;letter-spacing:.12em;font-size:18px}
+header .by{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;border-left:1px solid var(--line);padding-left:16px}
+header .step{margin-left:auto;font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--muted)}
+.bar{height:4px;background:var(--line)}.bar i{display:block;height:100%;width:0;background:var(--teal);transition:width .3s ease}
+main{flex:1;display:flex;justify-content:center;padding:44px 28px 30px}
+.screen{width:100%;max-width:760px;animation:in .3s ease}
+@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.help{color:var(--muted);font-size:17px;margin:14px 0 0;max-width:60ch}
+.opts{display:grid;gap:12px;margin-top:30px}
+.opt{display:flex;align-items:center;gap:16px;text-align:left;width:100%;background:var(--panel);border:1.5px solid var(--line);border-radius:12px;padding:18px 20px;transition:border-color .15s,background .15s}
+.opt:hover{border-color:#3a48a0}
+.opt[aria-checked="true"]{border-color:var(--teal);background:rgba(0,183,203,.12)}
+.mark{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid #4a58a8;display:grid;place-items:center}
+.multi .mark{border-radius:6px}
+.opt[aria-checked="true"] .mark{border-color:var(--teal);background:var(--teal)}
+.opt[aria-checked="true"] .mark::after{content:"";width:10px;height:6px;border-left:2.5px solid #00121a;border-bottom:2.5px solid #00121a;transform:rotate(-45deg) translate(1px,-1px)}
+.opt b{font-weight:600;font-size:18px;display:block}.opt small{color:var(--muted);font-size:14px;display:block;margin-top:2px}
+.rec{margin-left:auto;flex:none;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#00121a;background:var(--amber);border-radius:4px;padding:3px 8px;white-space:nowrap}
+input[type=text],textarea{width:100%;background:var(--panel);border:1.5px solid var(--line);border-radius:12px;padding:16px 18px;font-size:17px;margin-top:14px}
+textarea{min-height:110px;resize:vertical}input::placeholder,textarea::placeholder{color:#6f7da0}
+input[type=text]:focus,textarea:focus{border-color:var(--teal);outline:none}
+.nav{display:flex;gap:12px;align-items:center;margin-top:34px;flex-wrap:wrap}
+.btn{background:var(--teal);color:#00121a;border:0;border-radius:10px;padding:15px 30px;font-weight:700;font-size:17px}
+.btn:hover{background:var(--teal2)}.btn[disabled]{opacity:.55;cursor:default}
+.ghost{background:none;border:1.5px solid var(--line);border-radius:10px;padding:14px 22px;font-weight:500;color:var(--muted)}.ghost:hover{color:var(--text);border-color:#3a48a0}
+.hint{color:var(--muted);font-size:13px;margin-left:auto}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:30px}
+.facts div{background:var(--bg);padding:16px 18px}.facts b{display:block;font-size:22px;font-weight:600;color:var(--teal2)}.facts span{color:var(--muted);font-size:14px}
+.rev{margin-top:26px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.row{display:grid;grid-template-columns:minmax(150px,1fr) 1.4fr auto;gap:14px;align-items:center;padding:13px 18px;border-top:1px solid var(--line);background:var(--panel)}
+.row:first-child{border-top:0}.row dt{color:var(--muted);font-size:14px}.row dd{margin:0;font-weight:600}
+.row dd .chg{display:inline-block;margin-left:8px;font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--amber);border:1px solid var(--amber);border-radius:4px;padding:0 6px;font-weight:500;text-transform:uppercase}
+.row button{background:none;border:0;color:var(--teal2);font-size:14px;font-weight:600;padding:4px 6px}
+.row.fixed{background:var(--bg)}
+label.f{display:block;margin-top:24px;font-weight:600}label.f span{font-weight:400;color:var(--muted)}
+.alert{margin-top:22px;border:1.5px solid var(--red);border-radius:12px;padding:16px 18px;background:rgba(255,122,107,.08)}
+.alert b{color:var(--red)}
+.ok{width:64px;height:64px;border-radius:50%;background:var(--teal);display:grid;place-items:center;margin-bottom:24px}
+.ok::after{content:"";width:24px;height:13px;border-left:5px solid #00121a;border-bottom:5px solid #00121a;transform:rotate(-45deg) translate(2px,-3px)}
+pre.sum{white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;font-family:var(--mono);font-size:13px;color:#cfd8ea;margin-top:20px}
+footer{padding:16px 28px 22px;color:#6f7da0;font-size:12.5px;text-align:center}
+@media (max-width:560px){.row{grid-template-columns:1fr auto}.row dt{grid-column:1/-1}.rec{display:none}.hint{display:none}main{padding-top:30px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <img class="p" src="https://innoviz.tech/wp-content/uploads/PERCIZ_LOGO_RGB_FULL_WHITE-1.svg" alt="Perciz, powered by Innoviz" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'PERCIZ',className:'wm'}))"><span class="by">Scope brief by</span><img class="t" src="https://www.tripleandco.com/images/logos/logo-bright.png" alt="Triple &amp; Co." onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'TRIPLE',className:'wm'}))">
+  <span class="step" id="step" aria-live="polite"></span>
+</header>
+<div class="bar" aria-hidden="true"><i id="bar"></i></div>
+<main><div class="screen" id="screen"></div></main>
+<footer>Your answers go only to Lihi Pinto at Triple &amp; Co. and are used to prepare your proposal.</footer>
+
+<script>
+"use strict";
+/* ACCESS_KEY is the public form key from the form-to-email service. It is not an email address. */
+var ACCESS_KEY="b5a342c8-a04d-4053-9552-067f1b0e133e", ENDPOINT="https://api.web3forms.com/submit", KEY="perciz-brief-v1";
+var TEST=/[?&]test=1/.test(location.search);
+var Q=[
+ {id:"platforms",sec:"Scope",short:"Platforms",multi:true,q:"Which platforms should we run in phase one?",help:"We recommend starting focused and adding channels once the rhythm is working.",
+  opts:[["LinkedIn","Decision-makers, integrators and partners"],["X","Defense media, analysts and government voices"],["YouTube","A home for long-form films"],["Other","Tell us which on the last screen"]],rec:["LinkedIn","X"]},
+ {id:"films",sec:"Scope",short:"Films per month",q:"How many films per month?",help:"Short films like the concepts you saw, each cut for every platform.",
+  opts:[["1 per month","One flagship film"],["2 per month","One film every two weeks"],["4 per month","A weekly film"]],rec:["2 per month"]},
+ {id:"posts",sec:"Scope",short:"Company posts per week",q:"How many posts per week on the Perciz company page?",help:"Written posts, graphics and carousels, in addition to the films.",
+  opts:[["1 to 2","A steady presence"],["2 to 3","Enough to build momentum without noise"],["4 to 5","Daily presence"]],rec:["2 to 3"]},
+ {id:"profiles",sec:"Scope",short:"Thought leadership profiles",q:"How many personal profiles should we manage for thought leadership?",help:"We write and manage posts in each leader's own voice, with their approval.",
+  opts:[["None for now","Company page only"],["1","One leader"],["2","The CEO and one more leader of your choice"],["3 or more","A leadership bench"]],rec:["2"]},
+ {id:"who",sec:"Scope",short:"Who they are",text:true,optional:true,q:"Who would they be?",help:"Names or roles are enough. Skip this if you have not decided yet.",ph:"For example: CEO, VP Business Development",
+  when:function(a){return a.profiles&&a.profiles[0]!=="None for now"}},
+ {id:"formats",sec:"Content",short:"Content formats",multi:true,q:"Which content formats matter most to you?",help:"Defense customers rarely speak on record, so we build credibility through the sector itself. Choose as many as you like.",
+  opts:[["Use cases","Counter-UAS, perimeter, critical infrastructure"],["Sector and threat-landscape pieces","The world your buyers operate in"],["Technology explainers","What LiDAR adds to a defense system"],["Partner posts","Joint content with integrators"],["Event content","Before, during and after a show"]],rec:["Use cases","Sector and threat-landscape pieces"]},
+ {id:"events",sec:"Content",short:"Events in Q1",q:"How many events or trade shows need coverage in the first quarter?",help:"",
+  opts:[["None",""],["1",""],["2",""],["3 or more",""]],rec:["1"]},
+ {id:"coverage",sec:"Content",short:"Event coverage",q:"How should we cover events?",help:"",
+  opts:[["Remote","We prepare everything and work with your team on site"],["On site in Israel","We attend and produce from the floor"],["On site abroad","We travel with your team"]],rec:["Remote"],
+  when:function(a){return a.events&&a.events[0]!=="None"}},
+ {id:"publishing",sec:"Working together",short:"Publishing",q:"Who publishes and handles comments?",help:"Either way, nothing goes live without your approval.",
+  opts:[["Triple publishes and manages comments","After your approval"],["Triple prepares, your team publishes","We deliver ready-to-post content"]],rec:["Triple publishes and manages comments"]},
+ {id:"paid",sec:"Working together",short:"Paid promotion",q:"Should we plan paid promotion on LinkedIn?",help:"",
+  opts:[["Not in the first quarter","Build the organic base first"],["Yes, with a separate media budget","We plan and run the campaigns"]],rec:["Not in the first quarter"]},
+ {id:"reporting",sec:"Working together",short:"Reporting",q:"How often would you like a report?",help:"Who engaged, which accounts, and what we change next.",
+  opts:[["Every two weeks","Short and frequent, so we adjust quickly"],["Monthly","One fuller review each month"]],rec:["Every two weeks"]},
+ {id:"start",sec:"Timeline",short:"Start",q:"When do we start?",help:"",
+  opts:[["Briefing in December, execution from January","We listen and plan now, and publish from week one"],["Everything starts in January","Briefing and execution both begin in January"]],rec:["Briefing in December, execution from January"]},
+ {id:"term",sec:"Timeline",short:"First term",q:"How long should the first engagement run?",help:"",
+  opts:[["One quarter","The first quarter of 2027, with an option to continue"],["Six months",""],["One year",""]],rec:["One quarter"]}
+];
+var A={},S={i:-1,name:TEST?"TEST (ignore)":"Klervi Solan",notes:"",sent:false,sentAt:""};
+Q.forEach(function(q){A[q.id]=q.text?"":q.rec.slice()});
+try{var sv=JSON.parse(localStorage.getItem(KEY)||"null");if(sv&&sv.A){Object.keys(sv.A).forEach(function(k){if(k in A)A[k]=sv.A[k]});if(sv.S){S.notes=sv.S.notes||"";if(!TEST){S.name=sv.S.name||S.name;S.sent=!!sv.S.sent;S.sentAt=sv.S.sentAt||""}}}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({A:A,S:{name:S.name,notes:S.notes,sent:S.sent,sentAt:S.sentAt}}))}catch(e){}}
+var $=function(id){return document.getElementById(id)};
+function el(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
+function active(){return Q.filter(function(q){return !q.when||q.when(A)})}
+function val(q){return q.text?(A[q.id]||"Not decided yet"):A[q.id].join(", ")}
+function changed(q){if(q.text)return false;var a=A[q.id].slice().sort().join("|"),r=q.rec.slice().sort().join("|");return a!==r}
+function go(i){S.i=i;render();window.scrollTo(0,0)}
+function setBar(p,label){$("bar").style.width=Math.round(p*100)+"%";$("step").textContent=label}
+
+function render(){var list=active(),sc=$("screen");sc.innerHTML="";sc.style.animation="none";void sc.offsetWidth;sc.style.animation="";
+  if(S.sent)return renderDone(sc);
+  if(S.i<0)return renderIntro(sc,list);
+  if(S.i>=list.length)return renderReview(sc,list);
+  renderQ(sc,list[S.i],S.i,list.length)}
+
+function renderIntro(sc,list){setBar(0,"");
+  sc.appendChild(el("p","eyebrow","Perciz and Triple & Co. · Scope brief"));
+  var h=el("h1");h.innerHTML="Thirteen quick choices, and your proposal <em>is built around you.</em>";sc.appendChild(h);
+  sc.appendChild(el("p","help","Thank you for today, Klervi. Each question has my recommendation already selected. Keep it or change it, and I will price exactly the scope you choose."));
+  var f=el("div","facts");[["3 minutes","to complete"],["One click","per question"],["Editable","until you send"]].forEach(function(x){var d=el("div");d.appendChild(el("b",null,x[0]));d.appendChild(el("span",null,x[1]));f.appendChild(d)});sc.appendChild(f);
+  var n=el("div","nav"),b=el("button","btn","Start");b.type="button";b.onclick=function(){go(0)};n.appendChild(b);n.appendChild(el("span","hint","Lihi Pinto, Triple & Co."));sc.appendChild(n);b.focus()}
+
+function renderQ(sc,q,i,n){setBar((i+1)/(n+1),String(i+1).padStart(2,"0")+" / "+String(n).padStart(2,"0"));
+  sc.appendChild(el("p","eyebrow",q.sec));var h=el("h1",null,q.q);h.id="qh";sc.appendChild(h);if(q.help)sc.appendChild(el("p","help",q.help));
+  var nav=el("div","nav"),back=el("button","ghost","Back"),next=el("button","btn",i===n-1?"Review my answers":"Next");back.type=next.type="button";
+  back.onclick=function(){go(i-1)};next.onclick=function(){if(!q.text&&!A[q.id].length)return;save();go(i+1)};
+  if(q.text){var inp=el("input");inp.type="text";inp.id="in-"+q.id;inp.placeholder=q.ph||"";inp.value=A[q.id];inp.setAttribute("aria-labelledby","qh");
+    inp.oninput=function(){A[q.id]=inp.value.trim();save()};inp.onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();next.click()}};sc.appendChild(inp);setTimeout(function(){inp.focus()},50)}
+  else{var box=el("div","opts"+(q.multi?" multi":""));box.setAttribute("role",q.multi?"group":"radiogroup");box.setAttribute("aria-labelledby","qh");
+    q.opts.forEach(function(o){var b=el("button","opt");b.type="button";b.setAttribute("role",q.multi?"checkbox":"radio");
+      var on=A[q.id].indexOf(o[0])>-1;b.setAttribute("aria-checked",on);b.appendChild(el("span","mark"));var t=el("span");t.appendChild(el("b",null,o[0]));if(o[1])t.appendChild(el("small",null,o[1]));b.appendChild(t);
+      if(q.rec.indexOf(o[0])>-1)b.appendChild(el("span","rec","Lihi recommends"));
+      b.onclick=function(){if(q.multi){var k=A[q.id].indexOf(o[0]);if(k>-1)A[q.id].splice(k,1);else A[q.id].push(o[0]);A[q.id]=q.opts.map(function(x){return x[0]}).filter(function(x){return A[q.id].indexOf(x)>-1});b.setAttribute("aria-checked",A[q.id].indexOf(o[0])>-1);next.disabled=!A[q.id].length}
+        else{A[q.id]=[o[0]];[].forEach.call(box.children,function(c){c.setAttribute("aria-checked",c===b)})}save()};
+      box.appendChild(b)});sc.appendChild(box);next.disabled=!A[q.id].length}
+  nav.appendChild(back);nav.appendChild(next);nav.appendChild(el("span","hint",q.multi?"Choose one or more":q.text?"Optional":"Choose one"));sc.appendChild(nav)}
+
+function summaryRows(list){return list.map(function(q){return [q.short,val(q),changed(q)]})}
+function plain(list){var L=["Perciz scope brief","From: "+S.name,""];summaryRows(list).forEach(function(r,i){L.push(String(i+1).padStart(2,"0")+". "+r[0]+": "+r[1]+(r[2]?"  [changed from recommendation]":""))});
+  L.push("Content approval: Klervi Solan");L.push("");L.push("Notes: "+(S.notes||"None"));return L.join(String.fromCharCode(10))}
+
+function renderReview(sc,list){setBar(1,"Review");
+  sc.appendChild(el("p","eyebrow","Review"));var h=el("h1");h.innerHTML="Here is the scope <em>you chose.</em>";sc.appendChild(h);
+  sc.appendChild(el("p","help","Check it, edit anything, then send. Your answers go straight to Lihi."));
+  var dl=el("dl","rev");list.forEach(function(q,i){var r=el("div","row");r.appendChild(el("dt",null,q.short));var dd=el("dd",null,val(q));if(changed(q))dd.appendChild(el("span","chg","Your choice"));r.appendChild(dd);
+    var b=el("button",null,"Edit");b.type="button";b.setAttribute("aria-label","Edit "+q.short);b.onclick=function(){go(i)};r.appendChild(b);dl.appendChild(r)});
+  var fx=el("div","row fixed");fx.appendChild(el("dt",null,"Content approval"));fx.appendChild(el("dd",null,"Klervi Solan"));dl.appendChild(fx);sc.appendChild(dl);
+  var l1=el("label","f");l1.htmlFor="f-notes";l1.innerHTML="Anything else I should know before pricing? <span>Optional</span>";sc.appendChild(l1);
+  var ta=el("textarea");ta.id="f-notes";ta.placeholder="Other platforms, specific events, internal deadlines, constraints";ta.value=S.notes;ta.oninput=function(){S.notes=ta.value.trim();save()};sc.appendChild(ta);
+  var l2=el("label","f","Your name");l2.htmlFor="f-name";sc.appendChild(l2);var nm=el("input");nm.type="text";nm.id="f-name";nm.value=S.name;nm.autocomplete="name";nm.oninput=function(){S.name=nm.value.trim();save()};sc.appendChild(nm);
+  var hp=el("input");hp.type="text";hp.id="f-company-site";hp.tabIndex=-1;hp.autocomplete="off";hp.setAttribute("aria-hidden","true");hp.style.cssText="position:absolute;left:-9999px;width:1px;height:1px;opacity:0";sc.appendChild(hp);
+  var msg=el("div");msg.id="msg";msg.setAttribute("aria-live","assertive");sc.appendChild(msg);
+  var nav=el("div","nav"),back=el("button","ghost","Back"),send=el("button","btn","Send to Lihi");back.type=send.type="button";back.onclick=function(){go(list.length-1)};
+  send.onclick=function(){if(hp.value)return;if(!S.name){nm.focus();return}submit(list,send,msg)};nav.appendChild(back);nav.appendChild(send);sc.appendChild(nav)}
+
+function submit(list,btn,msg){btn.disabled=true;btn.textContent="Sending...";msg.innerHTML="";
+  var body={access_key:ACCESS_KEY,subject:(TEST?"[TEST] ":"")+"Perciz scope brief: answers from "+S.name,"From":S.name};
+  var ch=[];summaryRows(list).forEach(function(r,i){body[String(i+1).padStart(2,"0")+" "+r[0]]=r[1];if(r[2])ch.push(r[0])});
+  body["Content approval"]="Klervi Solan";body["Changed from recommendation"]=ch.length?ch.join(", "):"Nothing, all recommendations kept";body["Notes"]=S.notes||"None";body["Sent at"]=new Date().toString();
+  var ctl=("AbortController" in window)?new AbortController():null,timer=setTimeout(function(){if(ctl)ctl.abort()},25000);
+  var fd=new FormData();Object.keys(body).forEach(function(k){fd.append(k,body[k])});
+  fetch(ENDPOINT,{method:"POST",headers:{"Accept":"application/json"},body:fd,signal:ctl?ctl.signal:undefined})
+   .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j}})})
+   .then(function(x){clearTimeout(timer);var s=x.j&&x.j.success;if(x.ok&&(s===true||s==="true")){S.sent=true;S.sentAt=new Date().toLocaleString();save();render();window.scrollTo(0,0)}else fail(list,btn,msg,(x.j&&(x.j.message||(x.j.body&&x.j.body.message)))||"The server did not confirm receipt.")})
+   .catch(function(){clearTimeout(timer);fail(list,btn,msg,"The connection failed or timed out.")})}
+
+function fail(list,btn,msg,why){btn.disabled=false;btn.textContent="Try again";
+  var a=el("div","alert");var b=el("b",null,"Your answers were not sent yet. ");a.appendChild(b);a.appendChild(document.createTextNode("Nothing is lost: they are saved on this device. Try again, or copy them and paste them into a reply to Lihi's email."));
+  var n=el("div","nav");n.style.marginTop="14px";
+  var c=el("button","ghost","Copy my answers");c.type="button";c.onclick=function(){try{navigator.clipboard.writeText(plain(list)).then(function(){c.textContent="Copied"},function(){c.textContent="Select the text below"})}catch(e){c.textContent="Select the text below"}};
+  n.appendChild(c);a.appendChild(n);a.appendChild(el("pre","sum",plain(list)));var w=el("small",null,"Detail: "+why);w.style.color="#6f7da0";a.appendChild(w);msg.innerHTML="";msg.appendChild(a)}
+
+function renderDone(sc){var list=active();setBar(1,"Sent");sc.appendChild(el("div","ok"));
+  var h=el("h1");h.innerHTML="Sent. Thank you, "+"<em></em>";h.querySelector("em").textContent=(S.name.split(" ")[0]||"Klervi")+".";sc.appendChild(h);
+  sc.appendChild(el("p","help","Lihi has your answers and will come back to you with a proposal built on this scope."));
+  sc.appendChild(el("pre","sum",plain(list)));
+  var n=el("div","nav"),e=el("button","ghost","Change something and send again");e.type="button";e.onclick=function(){S.sent=false;save();go(list.length)};n.appendChild(e);if(S.sentAt)n.appendChild(el("span","hint","Sent "+S.sentAt));sc.appendChild(n)}
+
+document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.tagName!=="TEXTAREA"&&e.target.tagName!=="INPUT"&&e.target.tagName!=="BUTTON"&&e.target.tagName!=="A"){var b=document.querySelector(".nav .btn");if(b&&!b.disabled&&b.textContent!=="Send to Lihi"&&b.textContent!=="Try again")b.click()}});
+render();
+</script>
+</body>
+</html>
