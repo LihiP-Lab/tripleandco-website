@@ -35,6 +35,10 @@ main{flex:1;display:flex;justify-content:center;padding:44px 28px 30px}
 .opt[aria-checked="true"] .mark{border-color:var(--teal);background:var(--teal)}
 .opt[aria-checked="true"] .mark::after{content:"";width:10px;height:6px;border-left:2.5px solid #00121a;border-bottom:2.5px solid #00121a;transform:rotate(-45deg) translate(1px,-1px)}
 .opt b{font-weight:600;font-size:18px;display:block}.opt small{color:var(--muted);font-size:14px;display:block;margin-top:2px}
+.gridq{display:grid;gap:12px;margin-top:30px}.grow{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:var(--panel);border:1.5px solid var(--line);border-radius:12px;padding:14px 20px}
+.glab{font-weight:600;font-size:18px;flex:1;min-width:200px}.gopts{display:flex;gap:8px}
+.gopt{width:52px;height:46px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-weight:600;font-size:17px;color:var(--muted)}.gopt:hover{border-color:#3a48a0;color:var(--text)}
+.gopt[aria-checked="true"]{background:var(--teal);border-color:var(--teal);color:#00121a}
 .rec{margin-left:auto;flex:none;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#00121a;background:var(--amber);border-radius:4px;padding:3px 8px;white-space:nowrap}
 input[type=text],textarea{width:100%;background:var(--panel);border:1.5px solid var(--line);border-radius:12px;padding:16px 18px;font-size:17px;margin-top:14px}
 textarea{min-height:110px;resize:vertical}input::placeholder,textarea::placeholder{color:#6f7da0}
@@ -75,46 +79,41 @@ footer{padding:16px 28px 22px;color:#6f7da0;font-size:12.5px;text-align:center}
 <script>
 "use strict";
 /* ACCESS_KEY is the public form key from the form-to-email service. It is not an email address. */
-var ACCESS_KEY="b5a342c8-a04d-4053-9552-067f1b0e133e", ENDPOINT="https://api.web3forms.com/submit", KEY="perciz-brief-v1";
+var ACCESS_KEY="b5a342c8-a04d-4053-9552-067f1b0e133e", ENDPOINT="https://api.web3forms.com/submit", KEY="perciz-brief-v2";
 var TEST=/[?&]test=1/.test(location.search);
 var Q=[
  {id:"platforms",sec:"Scope",short:"Platforms",multi:true,q:"Which platforms should we run in phase one?",help:"We recommend starting focused and adding channels once the rhythm is working.",
-  opts:[["LinkedIn","Decision-makers, integrators and partners"],["X","Defense media, analysts and government voices"],["YouTube","A home for long-form films"],["Other","Tell us which on the last screen"]],rec:["LinkedIn","X"]},
- {id:"films",sec:"Scope",short:"Films per month",q:"How many films per month?",help:"Short films like the concepts you saw, each cut for every platform.",
-  opts:[["1 per month","One flagship film"],["2 per month","One film every two weeks"],["4 per month","A weekly film"]],rec:["2 per month"]},
- {id:"posts",sec:"Scope",short:"Company posts per week",q:"How many posts per week on the Perciz company page?",help:"Written posts, graphics and carousels, in addition to the films.",
+  opts:[["LinkedIn","Decision-makers, integrators and partners"],["X","Defense media, analysts and government voices"],["YouTube","A home for long-form videos"],["Other","Tell us which on the last screen"]],rec:["LinkedIn","X"]},
+ {id:"films",sec:"Scope",short:"Videos per month",q:"How many videos per month?",help:"Short videos like the concepts you saw, each cut for every platform.",
+  opts:[["1 per month","One flagship video"],["2 per month","One video every two weeks"],["4 per month","A weekly video"]],rec:["2 per month"]},
+ {id:"posts",sec:"Scope",short:"Company posts per week",q:"How many posts per week on the Perciz company page?",help:"Written posts, graphics and carousels, in addition to the videos.",
   opts:[["1 to 2","A steady presence"],["2 to 3","Enough to build momentum without noise"],["4 to 5","Daily presence"]],rec:["2 to 3"]},
  {id:"profiles",sec:"Scope",short:"Thought leadership profiles",q:"How many personal profiles should we manage for thought leadership?",help:"We write and manage posts in each leader's own voice, with their approval.",
   opts:[["None for now","Company page only"],["1","One leader"],["2","The CEO and one more leader of your choice"],["3 or more","A leadership bench"]],rec:["2"]},
  {id:"who",sec:"Scope",short:"Who they are",text:true,optional:true,q:"Who would they be?",help:"Names or roles are enough. Skip this if you have not decided yet.",ph:"For example: CEO, VP Business Development",
   when:function(a){return a.profiles&&a.profiles[0]!=="None for now"}},
  {id:"formats",sec:"Content",short:"Content formats",multi:true,q:"Which content formats matter most to you?",help:"Defense customers rarely speak on record, so we build credibility through the sector itself. Choose as many as you like.",
-  opts:[["Use cases","Counter-UAS, perimeter, critical infrastructure"],["Sector and threat-landscape pieces","The world your buyers operate in"],["Technology explainers","What LiDAR adds to a defense system"],["Partner posts","Joint content with integrators"],["Event content","Before, during and after a show"]],rec:["Use cases","Sector and threat-landscape pieces"]},
- {id:"events",sec:"Content",short:"Events in Q1",q:"How many events or trade shows need coverage in the first quarter?",help:"",
-  opts:[["None",""],["1",""],["2",""],["3 or more",""]],rec:["1"]},
- {id:"coverage",sec:"Content",short:"Event coverage",q:"How should we cover events?",help:"",
-  opts:[["Remote","We prepare everything and work with your team on site"],["On site in Israel","We attend and produce from the floor"],["On site abroad","We travel with your team"]],rec:["Remote"],
-  when:function(a){return a.events&&a.events[0]!=="None"}},
+  opts:[["Use cases","Counter-UAS, perimeter, critical infrastructure"],["Sector and threat-landscape pieces","The world your buyers operate in"],["Technology explainers","What LiDAR adds to a defense system"],["Partner posts","Joint content with integrators"],["Event content","Before, during and after a show"]],rec:["Use cases","Sector and threat-landscape pieces","Technology explainers","Partner posts","Event content"]},
+ {id:"events",sec:"Content",short:"Events in Q1 (estimate)",grid:true,q:"Roughly how many events do you expect in the first quarter?",help:"An estimate is all we need. You can refine it later.",
+  rows:["Trade shows and conferences","Meetups","Webinars","Workshops"],scale:["0","1","2","3","4+"],def:["1","0","0","0"]},
  {id:"publishing",sec:"Working together",short:"Publishing",q:"Who publishes and handles comments?",help:"Either way, nothing goes live without your approval.",
   opts:[["Triple publishes and manages comments","After your approval"],["Triple prepares, your team publishes","We deliver ready-to-post content"]],rec:["Triple publishes and manages comments"]},
  {id:"paid",sec:"Working together",short:"Paid promotion",q:"Should we plan paid promotion on LinkedIn?",help:"",
-  opts:[["Not in the first quarter","Build the organic base first"],["Yes, with a separate media budget","We plan and run the campaigns"]],rec:["Not in the first quarter"]},
+  opts:[["Not in the first quarter","Build the organic base first"],["Yes, with a separate media budget","We plan and run the campaigns"]],rec:[]},
  {id:"reporting",sec:"Working together",short:"Reporting",q:"How often would you like a report?",help:"Who engaged, which accounts, and what we change next.",
   opts:[["Every two weeks","Short and frequent, so we adjust quickly"],["Monthly","One fuller review each month"]],rec:["Every two weeks"]},
  {id:"start",sec:"Timeline",short:"Start",q:"When do we start?",help:"",
-  opts:[["Briefing in December, execution from January","We listen and plan now, and publish from week one"],["Everything starts in January","Briefing and execution both begin in January"]],rec:["Briefing in December, execution from January"]},
- {id:"term",sec:"Timeline",short:"First term",q:"How long should the first engagement run?",help:"",
-  opts:[["One quarter","The first quarter of 2027, with an option to continue"],["Six months",""],["One year",""]],rec:["One quarter"]}
+  opts:[["Briefing in December, execution from January","We listen and plan now, and publish from week one"],["Everything starts in January","Briefing and execution both begin in January"]],rec:["Briefing in December, execution from January"]}
 ];
 var A={},S={i:-1,name:TEST?"TEST (ignore)":"Klervi Solan",notes:"",sent:false,sentAt:""};
-Q.forEach(function(q){A[q.id]=q.text?"":q.rec.slice()});
-try{var sv=JSON.parse(localStorage.getItem(KEY)||"null");if(sv&&sv.A){Object.keys(sv.A).forEach(function(k){if(k in A)A[k]=sv.A[k]});if(sv.S){S.notes=sv.S.notes||"";if(!TEST){S.name=sv.S.name||S.name;S.sent=!!sv.S.sent;S.sentAt=sv.S.sentAt||""}}}}catch(e){}
+Q.forEach(function(q){A[q.id]=q.text?"":q.grid?q.def.slice():q.rec.slice()});
+try{var sv=JSON.parse(localStorage.getItem(KEY)||"null");if(sv&&sv.A){Object.keys(sv.A).forEach(function(k){if(k in A&&typeof sv.A[k]===typeof A[k]&&(typeof A[k]==="string"||sv.A[k].length))A[k]=sv.A[k]});if(sv.S){S.notes=sv.S.notes||"";if(!TEST){S.name=sv.S.name||S.name;S.sent=!!sv.S.sent;S.sentAt=sv.S.sentAt||""}}}}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify({A:A,S:{name:S.name,notes:S.notes,sent:S.sent,sentAt:S.sentAt}}))}catch(e){}}
 var $=function(id){return document.getElementById(id)};
 function el(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
 function active(){return Q.filter(function(q){return !q.when||q.when(A)})}
-function val(q){return q.text?(A[q.id]||"Not decided yet"):A[q.id].join(", ")}
-function changed(q){if(q.text)return false;var a=A[q.id].slice().sort().join("|"),r=q.rec.slice().sort().join("|");return a!==r}
+function val(q){if(q.grid)return q.rows.map(function(x,i){return x+": "+A[q.id][i]}).join(", ");return q.text?(A[q.id]||"Not decided yet"):A[q.id].join(", ")}
+function changed(q){if(q.text||q.grid||!q.rec.length)return false;var a=A[q.id].slice().sort().join("|"),r=q.rec.slice().sort().join("|");return a!==r}
 function go(i){S.i=i;render();window.scrollTo(0,0)}
 function setBar(p,label){$("bar").style.width=Math.round(p*100)+"%";$("step").textContent=label}
 
@@ -126,7 +125,7 @@ function render(){var list=active(),sc=$("screen");sc.innerHTML="";sc.style.anim
 
 function renderIntro(sc,list){setBar(0,"");
   sc.appendChild(el("p","eyebrow","Perciz and Triple & Co. · Scope brief"));
-  var h=el("h1");h.innerHTML="Thirteen quick choices, and your proposal <em>is built around you.</em>";sc.appendChild(h);
+  var h=el("h1");h.innerHTML="Eleven quick choices, and your proposal <em>is built around you.</em>";sc.appendChild(h);
   sc.appendChild(el("p","help","Thank you for today, Klervi. Each question has my recommendation already selected. Keep it or change it, and I will price exactly the scope you choose."));
   var f=el("div","facts");[["3 minutes","to complete"],["One click","per question"],["Editable","until you send"]].forEach(function(x){var d=el("div");d.appendChild(el("b",null,x[0]));d.appendChild(el("span",null,x[1]));f.appendChild(d)});sc.appendChild(f);
   var n=el("div","nav"),b=el("button","btn","Start");b.type="button";b.onclick=function(){go(0)};n.appendChild(b);n.appendChild(el("span","hint","Lihi Pinto, Triple & Co."));sc.appendChild(n);b.focus()}
@@ -137,14 +136,16 @@ function renderQ(sc,q,i,n){setBar((i+1)/(n+1),String(i+1).padStart(2,"0")+" / "+
   back.onclick=function(){go(i-1)};next.onclick=function(){if(!q.text&&!A[q.id].length)return;save();go(i+1)};
   if(q.text){var inp=el("input");inp.type="text";inp.id="in-"+q.id;inp.placeholder=q.ph||"";inp.value=A[q.id];inp.setAttribute("aria-labelledby","qh");
     inp.oninput=function(){A[q.id]=inp.value.trim();save()};inp.onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();next.click()}};sc.appendChild(inp);setTimeout(function(){inp.focus()},50)}
+  else if(q.grid){var g=el("div","gridq");q.rows.forEach(function(name,ri){var row=el("div","grow");var lab=el("span","glab",name);lab.id="gl"+ri;row.appendChild(lab);var grp=el("div","gopts");grp.setAttribute("role","radiogroup");grp.setAttribute("aria-labelledby","gl"+ri);
+      q.scale.forEach(function(v){var b=el("button","gopt",v);b.type="button";b.setAttribute("role","radio");b.setAttribute("aria-checked",A[q.id][ri]===v);b.onclick=function(){A[q.id][ri]=v;[].forEach.call(grp.children,function(c){c.setAttribute("aria-checked",c===b)});save()};grp.appendChild(b)});row.appendChild(grp);g.appendChild(row)});sc.appendChild(g)}
   else{var box=el("div","opts"+(q.multi?" multi":""));box.setAttribute("role",q.multi?"group":"radiogroup");box.setAttribute("aria-labelledby","qh");
     q.opts.forEach(function(o){var b=el("button","opt");b.type="button";b.setAttribute("role",q.multi?"checkbox":"radio");
       var on=A[q.id].indexOf(o[0])>-1;b.setAttribute("aria-checked",on);b.appendChild(el("span","mark"));var t=el("span");t.appendChild(el("b",null,o[0]));if(o[1])t.appendChild(el("small",null,o[1]));b.appendChild(t);
       if(q.rec.indexOf(o[0])>-1)b.appendChild(el("span","rec","Lihi recommends"));
       b.onclick=function(){if(q.multi){var k=A[q.id].indexOf(o[0]);if(k>-1)A[q.id].splice(k,1);else A[q.id].push(o[0]);A[q.id]=q.opts.map(function(x){return x[0]}).filter(function(x){return A[q.id].indexOf(x)>-1});b.setAttribute("aria-checked",A[q.id].indexOf(o[0])>-1);next.disabled=!A[q.id].length}
-        else{A[q.id]=[o[0]];[].forEach.call(box.children,function(c){c.setAttribute("aria-checked",c===b)})}save()};
+        else{A[q.id]=[o[0]];[].forEach.call(box.children,function(c){c.setAttribute("aria-checked",c===b)});next.disabled=false}save()};
       box.appendChild(b)});sc.appendChild(box);next.disabled=!A[q.id].length}
-  nav.appendChild(back);nav.appendChild(next);nav.appendChild(el("span","hint",q.multi?"Choose one or more":q.text?"Optional":"Choose one"));sc.appendChild(nav)}
+  nav.appendChild(back);nav.appendChild(next);nav.appendChild(el("span","hint",q.grid?"An estimate is fine":q.multi?"Choose one or more":q.text?"Optional":"Choose one"));sc.appendChild(nav)}
 
 function summaryRows(list){return list.map(function(q){return [q.short,val(q),changed(q)]})}
 function plain(list){var L=["Perciz scope brief","From: "+S.name,""];summaryRows(list).forEach(function(r,i){L.push(String(i+1).padStart(2,"0")+". "+r[0]+": "+r[1]+(r[2]?"  [changed from recommendation]":""))});
