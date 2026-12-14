@@ -40,10 +40,20 @@ function unlock(pw){var enc=new TextEncoder();
    .then(function(k){return crypto.subtle.decrypt({name:"AES-GCM",iv:b64(D.i)},k,b64(D.c))})
    .then(function(buf){return new TextDecoder().decode(buf)})}
 function show(html){document.open();document.write(html);document.close()}
+/* Opened notice: one short email to Lihi the first time this browser session opens the proposal. Never delays the page by more than 2 seconds. */
+function notifyOpen(){return new Promise(function(done){var fin=false;function end(){if(!fin){fin=true;done()}}
+  try{if(sessionStorage.getItem("tc-prop-open")){end();return}sessionStorage.setItem("tc-prop-open","1")}catch(e){}
+  try{var test=/[?&]test=1(&|$)/.test(location.search);
+    var when=new Date().toLocaleString("en-GB",{timeZone:"Asia/Jerusalem",dateStyle:"full",timeStyle:"short"})+" (Israel time)";
+    var dev=/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)?"Phone or tablet":"Computer";
+    setTimeout(end,2000);
+    fetch("https://api.web3forms.com/submit",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json","Accept":"application/json"},
+      body:JSON.stringify({access_key:"b5a342c8-a04d-4053-9552-067f1b0e133e",subject:(test?"[TEST] ":"")+"Perciz proposal OPENED","From":"Perciz proposal page","Opened":when,"Device":dev,"Note":"Someone entered the password and opened the proposal page."})}).then(end,end)
+  }catch(e){end()}})}
 var f=document.getElementById("f"),inp=document.getElementById("pw"),go=document.getElementById("go"),msg=document.getElementById("msg");
 function attempt(pw,quiet){go.disabled=true;go.textContent="Opening...";msg.textContent="";
   if(!(window.crypto&&crypto.subtle)){go.disabled=false;go.textContent="Open the proposal";msg.textContent="This browser cannot open the proposal. Please try a current version of Chrome, Safari, Edge or Firefox.";return}
-  unlock(pw).then(function(html){try{sessionStorage.setItem("tc-prop-pw",pw)}catch(e){}show(html)})
+  unlock(pw).then(function(html){try{sessionStorage.setItem("tc-prop-pw",pw)}catch(e){}return notifyOpen().then(function(){show(html)})})
    .catch(function(){go.disabled=false;go.textContent="Open the proposal";try{sessionStorage.removeItem("tc-prop-pw")}catch(e){}if(!quiet){msg.textContent="That password is not right. Please check it and try again.";inp.select()}})}
 f.onsubmit=function(e){e.preventDefault();var pw=inp.value.trim();if(!pw){inp.focus();return}attempt(pw,false)};
 try{var saved=sessionStorage.getItem("tc-prop-pw");if(saved)attempt(saved,true);else inp.focus()}catch(e){inp.focus()}
