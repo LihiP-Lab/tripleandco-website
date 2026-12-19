@@ -24,6 +24,7 @@ const LAST_MODIFIED: Record<string, string> = {
   "/ai-visibility-audit": "2026-08-06",
   "/ai-visibility-checker": "2026-08-14",
   "/ai-revenue-readiness-score": "2026-08-20",
+  "/linkedin-score": "2026-12-19",
   "/orchestrator-method": "2026-08-14",
   "/b2b-saas-marketing": "2026-08-06",
   "/fintech-marketing": "2026-08-06",
@@ -80,6 +81,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/ai-visibility-audit",
     "/ai-visibility-checker",
     "/ai-revenue-readiness-score",
+    "/linkedin-score",
     "/orchestrator-method",
     "/b2b-saas-marketing",
     "/fintech-marketing",
@@ -134,6 +136,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
             route === "/ai-visibility-audit" ||
             route === "/ai-visibility-checker" ||
             route === "/ai-revenue-readiness-score" ||
+            route === "/linkedin-score" ||
             route === "/orchestrator-method" ||
             route === "/b2b-saas-marketing" ||
             route === "/fintech-marketing" ||
