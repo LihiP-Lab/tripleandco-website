@@ -13,6 +13,9 @@ import {
 export const runtime = "nodejs";
 export const maxDuration = 15;
 
+const HUBSPOT_PORTAL_ID = "148346424";
+const HUBSPOT_FORM_ID = "7bc36ac2-4cef-4498-b86a-76e68ba33187";
+const HUBSPOT_ENDPOINT = `https://api-eu1.hsforms.com/submissions/v3/integration/submit/${HUBSPOT_PORTAL_ID}/${HUBSPOT_FORM_ID}`;
 const NOTIFY_EMAIL = "lihi@tripleandco.com";
 const SITE = "https://www.tripleandco.com";
 
@@ -30,9 +33,10 @@ function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-// Someone left their email under their 2027 LinkedIn Score. Nothing is sent
-// to them from here: Lihi gets the notification with the full breakdown and
-// replies personally.
+// Someone left their email under their 2027 LinkedIn Score. The lead goes
+// into HubSpot (same form as the readiness report), and Lihi gets a
+// notification email with the full breakdown. Nothing is sent to the visitor:
+// she replies personally.
 export async function POST(request: NextRequest) {
   const ip =
     request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
@@ -64,6 +68,37 @@ export async function POST(request: NextRequest) {
   const score = totalScore(answers);
   const band = bandFor(score);
   const weak = DIMENSIONS[weakestDimension(answers)];
+
+  // Capture the lead in HubSpot before the notification, so a missing key
+  // or a failed send never loses the contact.
+  let inHubspot = false;
+  try {
+    const hs = await fetch(HUBSPOT_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fields: [
+          { objectTypeId: "0-1", name: "email", value: email },
+          {
+            objectTypeId: "0-1",
+            name: "message",
+            value: [
+              "2027 LinkedIn Score: full breakdown requested",
+              `Score: ${score}/100 (${band.name})`,
+              `Dimensions: ${DIMENSIONS.map((d, i) => `${d.name} ${dimensionScore(answers, i)}/20`).join("; ")}`,
+              `Start here: ${weak.name}`,
+              `Answers: ${DIMENSIONS.map((d, i) => d.questions.map((q, k) => `${q.title} ${LEVELS[answers[i * 4 + k]]}`).join(", ")).join("; ")}`,
+            ].join("\n"),
+          },
+        ],
+        context: { pageUri: `${SITE}/linkedin-score`, pageName: "2027 LinkedIn Score" },
+      }),
+    });
+    inHubspot = hs.ok;
+    if (!hs.ok) console.error("linkedin-score: HubSpot failed", await hs.text());
+  } catch (err) {
+    console.error("linkedin-score: HubSpot error", err);
+  }
 
   const resendKey = process.env.RESEND_API_KEY;
   if (!resendKey) {
@@ -107,6 +142,7 @@ export async function POST(request: NextRequest) {
       subject: `LinkedIn Score lead: ${email} scored ${score}/100 (${band.name})`,
       html: `<div style="font-family:Helvetica,Arial,sans-serif;max-width:640px;color:#1B161F;">
         <p><strong>${esc(email)}</strong> asked for their full breakdown on the 2027 LinkedIn Score page. Nothing was sent to them. Reply to this email to write to them directly.</p>
+        <p style="color:#555;">HubSpot: ${inHubspot ? "the lead was added." : "the lead was NOT added (HubSpot did not accept it). Add it by hand."}</p>
         <h2 style="margin:18px 0 6px;">${score}/100 · ${esc(band.name)}</h2>
         <p style="margin:0 0 14px;">${esc(band.line)}</p>
         <table style="border-collapse:collapse;">${dimensionRows}</table>
