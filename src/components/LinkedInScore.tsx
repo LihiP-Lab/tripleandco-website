@@ -171,6 +171,10 @@ export function LinkedInScore() {
   }, []);
 
   const total = totalScore(answers);
+  const resultScore = useRef(total);
+  useEffect(() => {
+    resultScore.current = total;
+  }, [total]);
   const leftOnScreen = answers.slice(step * 4, step * 4 + 4).filter((v) => v === null).length;
   const dim = DIMENSIONS[step];
 
@@ -193,7 +197,9 @@ export function LinkedInScore() {
   useEffect(() => {
     if (!done) return;
     const show = requestAnimationFrame(() => setRevealed(true));
+    // The sparkle is a reward: only a Distinct or Leading score (60+) gets it.
     const spark = window.setTimeout(() => {
+      if (resultScore.current < 60) return;
       const ring = document.querySelector<HTMLElement>('[data-ring="result"]');
       if (!ring) return;
       const r = ring.getBoundingClientRect();
