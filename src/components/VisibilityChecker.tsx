@@ -1,530 +1,151 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
-type BotResult = {
-  bot: string;
-  label: string;
-  engine: string;
-  allowed: boolean;
+type Score = {id:string; domain:string; question:string; insight:string; score:number};
+type Step = "start" | "checking" | "score" | "received";
+const booking="/revenue-diagnostic#book";
+const messages:Record<string,string> = {
+  category:"We couldn’t identify what buyers would search for. Try your main company website.",
+  address:"Enter a public company website, such as example.com.",
+  email:"Enter a valid email address.",
+  expired:"Your score expired. Please check the website again.",
+  limit:"We’ve reached our scan limit for now. Please try again later.",
+  incomplete:"We couldn’t verify all four answers. Please try again later.",
 };
-
-type Check = {
-  id: string;
-  title: string;
-  status: "pass" | "warn" | "fail";
-  points: number;
-  maxPoints: number;
-  detail: string;
-  fix?: string;
-  bots?: BotResult[];
-  schemaTypes?: string[];
-};
-
-type Report = {
-  domain: string;
-  checkedUrl: string;
-  score: number;
-  grade: string;
-  checks: Check[];
-  note?: string;
-};
-
-const STATUS_STYLES: Record<Check["status"], { chip: string; label: string }> = {
-  pass: { chip: "bg-green-100 text-green-800", label: "Pass" },
-  warn: { chip: "bg-amber-100 text-amber-800", label: "Partial" },
-  fail: { chip: "bg-red-100 text-red-700", label: "Fail" },
-};
-
-const STAGES = [
-  "Fetching llms.txt and llms-full.txt",
-  "Reading robots.txt for 10 AI crawlers",
-  "Parsing homepage JSON-LD schema",
-  "Checking Bing indexability signals",
-];
-
-function scoreColor(score: number): string {
-  if (score >= 85) return "text-green-700";
-  if (score >= 60) return "text-amber-600";
-  return "text-brand";
+const button="rounded-[10px] bg-brand-dark hover:brightness-95 text-white font-bold min-h-[54px] px-6 py-3 transition cursor-pointer disabled:opacity-70 disabled:cursor-wait whitespace-nowrap";
+const field="w-full min-w-0 rounded-[10px] border border-purple-5 bg-white px-4 py-3 text-base text-purple-9 placeholder:text-inherit placeholder:opacity-70 outline-none focus-visible:ring-2 focus-visible:ring-brand min-h-[54px]";
+const link="font-bold underline underline-offset-4 text-purple-8 hover:text-purple-9";
+const eyebrow="text-xs font-bold uppercase tracking-[0.14em]";
+const heroTitle="font-black tracking-[-.045em] leading-[1.04] text-[clamp(2.25rem,5.35vw,4.5rem)]";
+const card="relative overflow-hidden rounded-[20px] bg-white text-purple-9 shadow-[var(--shadow-base)] p-5 sm:p-10";
+const accent=<div className="gradient-bar absolute inset-x-0 top-0 h-[5px]" />;
+function Lihi({size=56}:{size?:number}){
+  return <Image src="/images/visibility/lihi-pinto-v2.png" width={size} height={size} alt="Lihi Pinto"
+    style={{width:size,height:size}} className="shrink-0 rounded-full object-cover object-top pt-[3px] px-[2px] bg-purple-05" />;
 }
-
-function novaQuip(report: Report): string {
-  const d = report.domain;
-  if (report.score >= 85)
-    return `Clean plumbing. All four signals check out, so every engine I tested can read ${d}. Whether they actually cite you is the next question, and that part Lihi and I run by hand in the full audit.`;
-  if (report.score >= 60)
-    return `The engines can read ${d}, but you are leaving points on the table. Start with the checks below that did not pass. Most of these fixes take a developer under a day.`;
-  if (report.score >= 35)
-    return `Parts of ${d} are invisible to the engines I fetch for. Each gap below has a specific fix, and they are cheap compared to what a missed citation costs.`;
-  return `${d} is close to invisible to AI engines right now. Every gap below has a specific fix, and the four of them together are usually under a day of work. Worth doing this week.`;
+async function post(data:object) {
+  const res=await fetch("https://tripleandco-visibility-draft.netlify.app/.netlify/functions/checker",{credentials:"omit",redirect:"error",method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),signal:AbortSignal.timeout(59000)});
+  const value=await res.json();
+  if(!res.ok)throw Error(value.error);
+  return value;
 }
-
-export function VisibilityChecker() {
-  const searchParams = useSearchParams();
-  const [domain, setDomain] = useState(() => searchParams.get("domain") ?? "");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [blocked, setBlocked] = useState<{
-    provider: string;
-    httpStatus: number;
-  } | null>(null);
-  const [report, setReport] = useState<Report | null>(null);
-  const [stage, setStage] = useState(0);
-  const stageTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const [email, setEmail] = useState("");
-  const [emailState, setEmailState] = useState<
-    "idle" | "sending" | "sent" | "error"
-  >("idle");
-  const [copied, setCopied] = useState(false);
-  const loadingRef = useRef(false);
-  const autoRan = useRef(false);
-
-  useEffect(() => {
-    if (loading) {
-      setStage(0);
-      stageTimer.current = setInterval(() => {
-        setStage((s) => Math.min(s + 1, STAGES.length - 1));
-      }, 1800);
-    } else if (stageTimer.current) {
-      clearInterval(stageTimer.current);
-      stageTimer.current = null;
-    }
-    return () => {
-      if (stageTimer.current) clearInterval(stageTimer.current);
-    };
-  }, [loading]);
-
-  const check = useCallback(async (target: string) => {
-    if (loadingRef.current) return;
-    loadingRef.current = true;
-    setLoading(true);
-    setError(null);
-    setBlocked(null);
-    setReport(null);
-    setEmailState("idle");
-    setCopied(false);
-    const startedAt = Date.now();
-    try {
-      const res = await fetch("/api/visibility-check", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ domain: target }),
-      });
-      const data = await res.json();
-      // Let Nova's narration finish its first stages before the reveal.
-      const elapsed = Date.now() - startedAt;
-      if (elapsed < 4000) {
-        await new Promise((r) => setTimeout(r, 4000 - elapsed));
+export function VisibilityChecker(){
+  const [step,setStep]=useState<Step>("start");
+  const [score,setScore]=useState<Score|null>(null);
+  const [error,setError]=useState("");
+  const [saving,setSaving]=useState(false);
+  const heading=useRef<HTMLHeadingElement>(null);
+  const interacted=useRef(false);
+  const pending=useRef(false);
+  useEffect(()=>{
+    if(!interacted.current)return;
+    window.scrollTo({top:0,behavior:"instant"});
+    heading.current?.focus({preventScroll:true});
+  },[step]);
+  async function submit(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(pending.current)return;
+    const data=new FormData(event.currentTarget);
+    const scan=step==="start";
+    const website=String(data.get("website")||"").trim();
+    if(scan&&(!website.includes(".")||website.includes("@"))){setError(messages.address);return}
+    pending.current=true;
+    interacted.current=true;
+    setError("");
+    if(scan)setStep("checking");else setSaving(true);
+    try{
+      if(scan){
+        const result=await post({action:"scan",website,nickname:data.get("nickname")});
+        setScore(result);
+        setStep("score");
+      }else{
+        const result=await post({action:"request",id:score?.id,email:data.get("email"),nickname:data.get("nickname")});
+        if(result.received!==true)throw Error("unavailable");
+        setStep("received");
       }
-      if (!res.ok) {
-        if (data?.kind === "bot_blocked") {
-          setBlocked({
-            provider: String(data.provider || "Bot protection"),
-            httpStatus: Number(data.httpStatus || 403),
-          });
-        }
-        throw new Error(
-          typeof data?.error === "string"
-            ? data.error
-            : "The check failed. Try again in a minute."
-        );
-      }
-      const rep = data as Report;
-      setReport(rep);
-      autoRan.current = true;
-      window.history.replaceState(
-        null,
-        "",
-        `?domain=${encodeURIComponent(rep.domain)}`
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "The check failed. Try again in a minute."
-      );
-    } finally {
-      loadingRef.current = false;
-      setLoading(false);
-    }
-  }, []);
-
-  // Auto-run when the page is opened through a shared ?domain= link.
-  useEffect(() => {
-    const fromUrl = searchParams.get("domain");
-    if (!fromUrl || autoRan.current) return;
-    const t = setTimeout(() => {
-      autoRan.current = true;
-      void check(fromUrl);
-    }, 0);
-    return () => clearTimeout(t);
-  }, [searchParams, check]);
-
-  function runCheck(e: React.FormEvent) {
-    e.preventDefault();
-    void check(domain);
+    }catch(err){
+      const code=err instanceof Error?err.message:"";
+      if(scan||code==="expired")setStep("start");
+      setError(messages[code]||(scan?"We couldn’t finish this check. Please try again shortly.":"We couldn’t confirm your request. Please try again."));
+    }finally{pending.current=false;setSaving(false)}
   }
-
-  function copyLink() {
-    if (!report) return;
-    const url = `${window.location.origin}${window.location.pathname}?domain=${encodeURIComponent(report.domain)}`;
-    navigator.clipboard.writeText(url).then(
-      () => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      },
-      () => {}
-    );
-  }
-
-  async function sendReport(e: React.FormEvent) {
-    e.preventDefault();
-    if (!report || emailState === "sending") return;
-    setEmailState("sending");
-    const failing = report.checks
-      .filter((c) => c.status !== "pass")
-      .map((c) => `${c.title}: ${c.points}/${c.maxPoints}`)
-      .join("; ");
-    try {
-      const res = await fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          firstName: "Visibility",
-          lastName: "Checker",
-          email,
-          company: report.domain,
-          message: [
-            "AI Visibility Checker result (self-serve tool)",
-            `Domain: ${report.domain}`,
-            `Score: ${report.score}/100 (${report.grade})`,
-            failing ? `Gaps: ${failing}` : "All checks passed.",
-            "Requested: full AI Visibility Audit",
-          ].join("\n"),
-        }),
-      });
-      if (!res.ok) throw new Error("failed");
-      setEmailState("sent");
-    } catch {
-      setEmailState("error");
-    }
-  }
-
-  return (
-    <div>
-      <style>{`
-        @keyframes nova-float {
-          0%, 100% { transform: translateY(0); }
-          50% { transform: translateY(-8px); }
-        }
-        @keyframes nova-dots {
-          0%, 20% { content: ""; }
-          40% { content: "."; }
-          60% { content: ".."; }
-          80%, 100% { content: "..."; }
-        }
-        .nova-float { animation: nova-float 4s ease-in-out infinite; }
-        .nova-dots::after {
-          display: inline-block;
-          width: 1.2em;
-          text-align: left;
-          content: "...";
-          animation: nova-dots 1.4s steps(1) infinite;
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .nova-float { animation: none; }
-          .nova-dots::after { animation: none; }
-        }
-      `}</style>
-
-      {/* Nova + speech bubble */}
-      <div className="flex items-end gap-4 sm:gap-6 mb-6">
-        <div className="shrink-0 w-24 sm:w-32">
-          <div className="nova-float">
-            <Image
-              src="/images/agents/nova.png"
-              alt="Nova, Triple & Co.'s content research agent, holding her magnifying glass"
-              width={800}
-              height={1400}
-              className="w-full h-auto drop-shadow-lg"
-              priority
-            />
+  const trap=<input name="nickname" hidden tabIndex={-1} autoComplete="off" />;
+  const problem=error?<p className="mt-3 text-sm font-semibold" role="alert">{error}</p>:null;
+  return <section className="relative overflow-hidden bg-dark text-white">
+    <div aria-hidden="true" className="absolute -right-12 top-14 size-[30rem] rounded-full bg-brand/25 blur-[110px] pointer-events-none" />
+    <div className="relative px-5 sm:px-8 mx-auto max-w-[1180px] py-10 sm:py-14 lg:py-20">
+      {step==="start"&&<div className="grid items-center gap-6 lg:grid-cols-[1.55fr_1fr]">
+        <div>
+          <p className={eyebrow+" text-pink-3 mb-5"}>Free AI Visibility Checker</p>
+          <h1 ref={heading} tabIndex={-1} className={heroTitle}>When buyers ask AI,<br />do you make<br /> <span className="text-brand">the shortlist?</span></h1>
+          <p className="text-purple-2 max-w-xl text-lg sm:text-xl leading-relaxed mt-5">See whether OpenAI and Gemini recommend your company when buyers describe what they need.</p>
+          <form onSubmit={submit} className="mt-7 max-w-[620px]">
+            <label htmlFor="website" className="block font-semibold mb-2">Company website</label>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <input id="website" name="website" className={field} required maxLength={250} inputMode="url" autoCapitalize="none" autoComplete="url" spellCheck={false} placeholder="yourcompany.com" />
+              {trap}<button className={button} type="submit">Get my score →</button>
+            </div>
+            {problem}
+            <p className="mt-3 text-sm text-purple-2">Get your score out of 100. No email required.</p>
+          </form>
+        </div>
+        <div className="relative flex items-center justify-center">
+          <Image priority src="/images/visibility/agent-nova.png" alt="Nova, our research agent, with her magnifying glass" width={440} height={460} sizes="(max-width: 1023px) 160px, 440px" className="w-[144px] lg:w-full h-auto object-contain max-h-[490px]" />
+        </div>
+      </div>}
+      {step==="checking"&&<div className="text-center py-10" role="status">
+        <Image src="/images/visibility/agent-nova.png" alt="" width={170} height={170} className="mx-auto object-contain h-40 w-auto motion-safe:animate-pulse" />
+        <h1 className="text-4xl font-black mt-5" ref={heading} tabIndex={-1}>Checking your site</h1>
+        <p className="mt-4 text-purple-2">We’re comparing your website with four AI answers. This can take up to a minute.</p>
+      </div>}
+      {step==="score"&&score&&<>
+        <p className={eyebrow+" text-pink-3"}>Your AI visibility score</p>
+        <h1 className="font-black tracking-tight text-4xl sm:text-5xl mt-2 mb-4 sm:mb-7 break-all" tabIndex={-1} ref={heading}>{score.domain}</h1>
+        <div className={card+" grid md:grid-cols-2 gap-5 md:gap-8"}>
+          {accent}
+          <div className="grid grid-cols-[auto_1fr] items-center gap-x-4 md:block md:border-r md:pr-8 border-purple-15">
+            <div className="relative w-28 md:w-40 mx-auto">
+              <svg aria-hidden="true" viewBox="0 0 200 200" className="w-full -rotate-90 fill-none" strokeWidth="13">
+                <defs><linearGradient id="score-ring"><stop className="stop-start" stopColor="var(--color-brand)" /><stop offset="1" stopColor="var(--color-purple-5)" /></linearGradient></defs>
+                <circle cx="100" cy="100" r="88" className="stroke-purple-15" />
+                <circle cx="100" cy="100" r="88" pathLength="100" stroke="url(#score-ring)" strokeLinecap={score.score?"round":"butt"} strokeDasharray={score.score+" 100"} />
+              </svg>
+              <div className="absolute inset-0 grid place-content-center text-center"><strong className="font-black text-4xl md:text-6xl">{score.score}</strong><span className="text-purple-7 text-sm">out of 100</span></div>
+            </div>
+            <p className="md:mt-3 md:text-center text-purple-7 text-sm">Based on your website and 4 AI answers.</p>
+            <p className={eyebrow+" col-span-2 mt-4 md:mt-7 text-purple-6"}>One question we tested</p>
+            <h2 className="col-span-2 mt-2 font-bold text-lg md:text-xl">{score.question}</h2>
+            <p className="col-span-2 mt-2 text-purple-7">{score.insight}</p>
           </div>
-          <p className="text-[10px] text-purple-6 font-bold uppercase tracking-wider text-center mt-2 leading-tight">
-            Nova
-            <span className="block font-medium normal-case tracking-normal">
-              Research Agent
-            </span>
-          </p>
+          <div>
+            <h2 className="font-black text-3xl tracking-tight">Want a second look?</h2>
+            <p className="mt-2 text-purple-7">Lihi Pinto will review your website and the AI answers, then email you her recommendations.</p>
+            <form className="my-3 md:my-5" onSubmit={submit}>
+              <label className="block font-semibold mb-2" htmlFor="email">Work email</label>
+              <input className={field} required type="email" name="email" id="email" maxLength={180} placeholder="you@company.com" autoComplete="email" />
+              {trap}<button type="submit" disabled={saving} className={button+" w-full mt-3 whitespace-normal! px-3!"}>{saving?"Submitting request…":"Request a personal review →"}</button>
+              {problem}
+              <p className="text-sm mt-3 text-purple-7">We’ll use your email for this review only. <a className={link} href="/privacy" target="_blank" rel="noopener noreferrer">Privacy</a></p>
+            </form>
+            <div className="flex gap-4 items-center pt-5 border-t border-purple-15"><Lihi /><p>Prefer to talk it through?<br /><a href={booking} className={link}>Book 30 minutes with Lihi →</a></p></div>
+          </div>
         </div>
-
-        <div
-          className="relative flex-1 rounded-2xl bg-white shadow-[var(--shadow-base)] border border-purple-15 p-5 sm:p-6 mb-8"
-          aria-live="polite"
-        >
-          {/* bubble tail */}
-          <span
-            aria-hidden="true"
-            className="absolute left-[-9px] bottom-6 h-4 w-4 rotate-45 bg-white border-l border-b border-purple-15"
-          />
-
-          {!loading && !report && !error && (
-            <p className="text-sm sm:text-[15px] text-purple-9 leading-relaxed">
-              Hi, I&apos;m Nova. I run research and audits here. Hand me your
-              domain and I&apos;ll fetch it exactly the way AI crawlers do,
-              then score the four signals that decide whether ChatGPT, Claude,
-              and Perplexity can read you. Takes me about 10 seconds, and Lihi
-              checks my work.
-            </p>
-          )}
-
-          {loading && (
-            <ol className="space-y-1.5 list-none p-0 m-0">
-              {STAGES.map((s, i) => (
-                <li
-                  key={s}
-                  className={`text-sm leading-relaxed flex items-center gap-2 ${
-                    i < stage
-                      ? "text-purple-6"
-                      : i === stage
-                        ? "text-purple-9 font-semibold"
-                        : "text-purple-4"
-                  }`}
-                >
-                  <span className="w-4 shrink-0 text-brand font-bold">
-                    {i < stage ? "✓" : i === stage ? "●" : ""}
-                  </span>
-                  <span className={i === stage ? "nova-dots" : ""}>{s}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-
-          {!loading && error && blocked && (
-            <p className="text-sm sm:text-[15px] text-purple-9 leading-relaxed">
-              {blocked.provider} blocked me before I could read{" "}
-              {domain.replace(/^https?:\/\//, "").replace(/[/?#].*$/, "") ||
-                "that site"}{" "}
-              (status {blocked.httpStatus}). Here is the thing: protection
-              that blocks me usually blocks AI crawlers too, so it may be
-              quietly costing you citations. Worth checking your bot settings
-              for GPTBot, ClaudeBot, and PerplexityBot. The full audit reads
-              what the engines actually see:{" "}
-              <Link
-                href="/ai-visibility-audit"
-                className="text-brand font-semibold hover:underline"
-              >
-                request it here
-              </Link>
-              .
-            </p>
-          )}
-
-          {!loading && error && !blocked && (
-            <p className="text-sm sm:text-[15px] text-purple-9 leading-relaxed">
-              Hmm. {error} If the site is live and this keeps happening, the
-              full audit covers it by hand:{" "}
-              <Link
-                href="/ai-visibility-audit"
-                className="text-brand font-semibold hover:underline"
-              >
-                request it here
-              </Link>
-              .
-            </p>
-          )}
-
-          {!loading && !error && report && (
-            <p className="text-sm sm:text-[15px] text-purple-9 leading-relaxed">
-              {report.note ? `Heads up: ${report.note} ` : ""}
-              {novaQuip(report)}
-            </p>
-          )}
+      </>}
+      {step==="received"&&score&&<>
+        <p className={eyebrow+" text-pink-3 break-all"}>{score.domain} · {score.score}/100</p>
+        <h1 ref={heading} tabIndex={-1} className={heroTitle+" my-7"}>Request received.</h1>
+        <div className={card+" max-w-3xl"}>{accent}
+          <div className="flex gap-5 items-start"><Lihi size={76} /><div><h2 className="text-xl font-bold">A note from Lihi</h2>
+            <p className="text-purple-7 mt-2">I’ll check the AI answers against your website and email you my recommendations after I’ve reviewed your results.</p></div></div>
+          <a href={booking} className={link+" inline-block mt-6"}>Book 30 minutes with Lihi →</a>
         </div>
+      </>}
+      <div className="flex flex-wrap gap-4 items-center justify-between mt-8 border-t border-white/20 pt-5 text-sm text-purple-2">
+        <span>Research supervised by Lihi Pinto</span>
+        {score&&<button className="text-white underline underline-offset-4 min-h-11 cursor-pointer" disabled={saving} onClick={()=>{setError("");setScore(null);setStep("start")}}>Check another website</button>}
       </div>
-
-      {/* Input */}
-      <form
-        onSubmit={runCheck}
-        className="rounded-2xl bg-white shadow-[var(--shadow-base)] border border-purple-15 p-6 sm:p-8"
-      >
-        <label
-          htmlFor="checker-domain"
-          className="block text-sm font-bold text-purple-9 mb-2"
-        >
-          Your website
-        </label>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <input
-            id="checker-domain"
-            type="text"
-            inputMode="url"
-            autoComplete="url"
-            required
-            placeholder="yourcompany.com"
-            value={domain}
-            onChange={(e) => setDomain(e.target.value)}
-            className="flex-1 rounded-lg border border-purple-15 bg-white px-4 py-3 text-purple-9 placeholder:text-purple-4 focus:outline-none focus:ring-2 focus:ring-brand/40"
-          />
-          <button
-            type="submit"
-            disabled={loading}
-            className="whitespace-nowrap rounded-[10px] bg-brand px-6 py-3.5 text-[15px] font-semibold text-white transition-all hover:bg-brand-dark hover:-translate-y-0.5 hover:shadow-[var(--shadow-hover)] disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {loading ? "Nova is checking…" : "Let Nova Run the Check →"}
-          </button>
-        </div>
-        <p className="text-xs text-purple-6 mt-3">
-          Free &middot; No signup &middot; About 10 seconds &middot; Nova
-          fetches your public pages the same way AI crawlers do
-        </p>
-      </form>
-
-      {/* Report */}
-      {report && (
-        <div className="mt-8" aria-live="polite">
-          <div className="rounded-2xl bg-white shadow-[var(--shadow-base)] border border-purple-15 overflow-hidden">
-            {/* Score header */}
-            <div className="p-6 sm:p-8 border-b border-purple-15 flex flex-col sm:flex-row sm:items-center gap-6">
-              <div className="shrink-0">
-                <p
-                  className={`text-6xl font-black tracking-tight ${scoreColor(report.score)}`}
-                >
-                  {report.score}
-                  <span className="text-2xl text-purple-4 font-bold">/100</span>
-                </p>
-              </div>
-              <div className="flex-1">
-                <p className="eyebrow mb-1">AI visibility score</p>
-                <h3 className="text-2xl font-extrabold text-purple-9 mb-1">
-                  {report.domain}: {report.grade}
-                </h3>
-                <p className="text-sm text-purple-7">
-                  Four technical signals, checked live just now. This is the
-                  plumbing of AI visibility, not what the engines actually say
-                  about you.
-                </p>
-                <button
-                  type="button"
-                  onClick={copyLink}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-purple-15 px-3 py-1.5 text-xs font-bold text-purple-7 hover:bg-purple-05 transition-colors"
-                >
-                  {copied ? "Link copied" : "Copy link to this report"}
-                </button>
-              </div>
-            </div>
-
-            {/* Checks */}
-            <ul className="divide-y divide-purple-15 list-none p-0 m-0">
-              {report.checks.map((c) => (
-                <li key={c.id} className="p-6 sm:p-8">
-                  <div className="flex items-center justify-between gap-4 mb-2">
-                    <h4 className="text-base font-extrabold text-purple-9">
-                      {c.title}
-                    </h4>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-sm font-bold text-purple-7">
-                        {c.points}/{c.maxPoints}
-                      </span>
-                      <span
-                        className={`text-xs font-bold px-2.5 py-1 rounded-full ${STATUS_STYLES[c.status].chip}`}
-                      >
-                        {STATUS_STYLES[c.status].label}
-                      </span>
-                    </div>
-                  </div>
-                  <p className="text-sm text-purple-7 leading-relaxed">
-                    {c.detail}
-                  </p>
-                  {c.bots && (
-                    <div className="flex flex-wrap gap-2 mt-4">
-                      {c.bots.map((b) => (
-                        <span
-                          key={b.bot}
-                          title={`${b.label} (${b.engine})`}
-                          className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
-                            b.allowed
-                              ? "border-green-200 bg-green-50 text-green-800"
-                              : "border-red-200 bg-red-50 text-red-700 line-through"
-                          }`}
-                        >
-                          {b.bot}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {c.fix && (
-                    <p className="text-sm text-purple-9 mt-3">
-                      <span className="font-bold text-brand">Fix: </span>
-                      {c.fix}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* CTA */}
-          <div className="mt-8 rounded-2xl bg-purple-9 text-white p-6 sm:p-8">
-            <h3 className="text-xl font-extrabold mb-2">
-              Nova read your plumbing. The full audit reads the answers.
-            </h3>
-            <p className="text-sm text-purple-2 leading-relaxed mb-5">
-              The free AI Visibility Audit shows what ChatGPT, Perplexity, and
-              Google AI Overviews actually say about your brand, where a
-              competitor is cited instead, and the fixes to close the gap.
-              Nova probes the engines, Atlas scores the citations, and Lihi
-              reviews every finding. In your inbox within two business days.
-            </p>
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-              <Link
-                href="/ai-visibility-audit"
-                className="inline-block text-center rounded-[10px] bg-brand px-6 py-3.5 text-[15px] font-semibold text-white transition-all hover:bg-brand-dark hover:-translate-y-0.5 hover:shadow-[var(--shadow-hover)]"
-              >
-                Get the Full Audit &rarr;
-              </Link>
-              {emailState === "sent" ? (
-                <p className="text-sm font-semibold text-green-300">
-                  Done. Watch your inbox for the full audit.
-                </p>
-              ) : (
-                <form
-                  onSubmit={sendReport}
-                  className="flex flex-1 flex-col sm:flex-row gap-3"
-                >
-                  <input
-                    type="email"
-                    required
-                    placeholder="Or drop your work email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    aria-label="Work email for the full audit"
-                    className="flex-1 rounded-lg border border-white/20 bg-white/10 px-4 py-3 text-white placeholder:text-purple-3 focus:outline-none focus:ring-2 focus:ring-brand/60"
-                  />
-                  <button
-                    type="submit"
-                    disabled={emailState === "sending"}
-                    className="rounded-lg border border-white/25 px-5 py-3 text-sm font-bold hover:bg-white/10 transition-colors disabled:opacity-60"
-                  >
-                    {emailState === "sending" ? "Sending…" : "Request It →"}
-                  </button>
-                </form>
-              )}
-            </div>
-            {emailState === "error" && (
-              <p className="text-sm text-red-300 mt-3">
-                That did not go through. Use the button instead, or email
-                lihi@tripleandco.com.
-              </p>
-            )}
-          </div>
-        </div>
-      )}
     </div>
-  );
+  </section>
 }

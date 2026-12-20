@@ -36,7 +36,7 @@ export function MobileCTA() {
     };
   }, [isSocial]);
 
-  const visible = show && !bookingVisible;
+  const visible = show && !bookingVisible && pathname !== "/ai-visibility-checker";
 
   return (
     <div
