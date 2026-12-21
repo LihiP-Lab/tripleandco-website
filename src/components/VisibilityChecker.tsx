@@ -12,7 +12,7 @@ const messages:Record<string,string> = {
   email:"Enter a valid email address.",
   expired:"Your score expired. Please check the website again.",
   limit:"We’ve reached our scan limit for now. Please try again later.",
-  incomplete:"We couldn’t verify all four answers. Please try again later.",
+  incomplete:"We couldn’t verify all six answers. Please try again later.",
 };
 const button="rounded-[10px] bg-brand-dark hover:brightness-95 text-white font-bold min-h-[54px] px-6 py-3 transition cursor-pointer disabled:opacity-70 disabled:cursor-wait whitespace-nowrap";
 const field="w-full min-w-0 rounded-[10px] border border-purple-5 bg-white px-4 py-3 text-base text-purple-9 placeholder:text-inherit placeholder:opacity-70 outline-none focus-visible:ring-2 focus-visible:ring-brand min-h-[54px]";
@@ -80,7 +80,7 @@ export function VisibilityChecker(){
         <div>
           <p className={eyebrow+" text-pink-3 mb-5"}>Free AI Visibility Checker</p>
           <h1 ref={heading} tabIndex={-1} className={heroTitle}>When buyers ask AI,<br />do you make<br /> <span className="text-brand">the shortlist?</span></h1>
-          <p className="text-purple-2 max-w-xl text-lg sm:text-xl leading-relaxed mt-5">See whether OpenAI and Gemini recommend your company when buyers describe what they need.</p>
+          <p className="text-purple-2 max-w-xl text-lg sm:text-xl leading-relaxed mt-5">See whether OpenAI, Gemini and Claude recommend your company when buyers describe what they need.</p>
           <form onSubmit={submit} className="mt-7 max-w-[620px]">
             <label htmlFor="website" className="block font-semibold mb-2">Company website</label>
             <div className="flex flex-col sm:flex-row gap-3">
@@ -98,7 +98,7 @@ export function VisibilityChecker(){
       {step==="checking"&&<div className="text-center py-10" role="status">
         <Image src="/images/visibility/agent-nova.png" alt="" width={170} height={170} className="mx-auto object-contain h-40 w-auto motion-safe:animate-pulse" />
         <h1 className="text-4xl font-black mt-5" ref={heading} tabIndex={-1}>Checking your site</h1>
-        <p className="mt-4 text-purple-2">We’re comparing your website with four AI answers. This can take up to a minute.</p>
+        <p className="mt-4 text-purple-2">We’re comparing your website with six AI answers. This can take up to a minute.</p>
       </div>}
       {step==="score"&&score&&<>
         <p className={eyebrow+" text-pink-3"}>Your AI visibility score</p>
@@ -114,7 +114,7 @@ export function VisibilityChecker(){
               </svg>
               <div className="absolute inset-0 grid place-content-center text-center"><strong className="font-black text-4xl md:text-6xl">{score.score}</strong><span className="text-purple-7 text-sm">out of 100</span></div>
             </div>
-            <p className="md:mt-3 md:text-center text-purple-7 text-sm">Based on your website and 4 AI answers.</p>
+            <p className="md:mt-3 md:text-center text-purple-7 text-sm">Based on your website and 6 AI answers.</p>
             <p className={eyebrow+" col-span-2 mt-4 md:mt-7 text-purple-6"}>One question we tested</p>
             <h2 className="col-span-2 mt-2 font-bold text-lg md:text-xl">{score.question}</h2>
             <p className="col-span-2 mt-2 text-purple-7">{score.insight}</p>

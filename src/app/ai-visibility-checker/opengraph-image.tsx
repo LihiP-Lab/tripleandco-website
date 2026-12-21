@@ -7,6 +7,6 @@ export default function OgImage() {
   return ogCard({
     eyebrow: "Free AI Visibility Checker",
     title: "When Buyers Ask AI, Do You Make the Shortlist?",
-    subtitle: "Check your website against four answers from OpenAI and Gemini. See your score out of 100.",
+    subtitle: "Check your website against six answers from OpenAI, Gemini and Claude. See your score out of 100.",
   });
 }
